@@ -1,0 +1,2 @@
+//! RustHand runtime: the agent loop and model providers.
+//! A pure Rust port of `src/freehand/runtime/` from microsoft/FreeHand. See PLAN.md.

@@ -1,0 +1,13 @@
+[package]
+name = "rusthand"
+description = "Pure Rust port of microsoft/FreeHand, an agent harness that leaves the decisions to the model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "rusthand"
+path = "src/main.rs"
+
+[dependencies]
+rusthand-runtime = { path = "../runtime" }
