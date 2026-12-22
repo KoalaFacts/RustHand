@@ -50,7 +50,7 @@ pub fn plain_line(line: &str) -> String {
 }
 
 /// A command's result as its output, whether it succeeded, and how it ended: "2.0s", "exit 1 · 2.0s".
-fn bash_parts(result: &str) -> (&str, bool, String) {
+pub(crate) fn bash_parts(result: &str) -> (&str, bool, String) {
     let (body, tail) = match result.rsplit_once('\n') {
         Some((body, tail)) if tail.starts_with('[') => (body, tail),
         None if result.starts_with('[') => ("", result),

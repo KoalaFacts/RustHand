@@ -617,7 +617,7 @@ pub fn indented(value: &Value) -> String {
 }
 
 /// What a session's first message says about the servers: their names, and how bash reaches them.
-pub fn note(names: &[&str], command: &str) -> String {
+pub fn note(names: &[String], command: &str) -> String {
     let names: String = names.iter().map(|name| format!("- {name}\n")).collect();
     format!(
         "<mcp_servers>\nMCP servers the person has set up, reached from bash: `{command} tools <server>` lists a \

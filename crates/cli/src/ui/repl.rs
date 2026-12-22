@@ -31,7 +31,7 @@ use rusthand_runtime::agent::{Agent, Gate};
 use rusthand_runtime::brand::{COMMAND, VERSION};
 use rusthand_runtime::control::Control;
 use rusthand_runtime::proc::Killer;
-use rusthand_runtime::util::{now, py_str, read_json, truthy, write_json};
+use rusthand_runtime::util::{py_str, read_json, truthy};
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -911,21 +911,15 @@ impl Repl {
         // turns run meanwhile by another RustHand on this session come first
         let synced = agent.sync();
         (self.cfg, self.meta) = (agent.cfg.clone(), agent.meta.clone());
-        let checkpoint = self.snaps.as_ref().map(|snaps| {
-            let first = fit(message.trim().lines().next().unwrap_or_default(), 80);
-            let (path, lock) = (self.dir.join("messages.json"), self.records.clone());
-            let kept: String = message.chars().take(4000).collect();
-            let mut record = json!({"items": agent.items.len(), "commit": null, "text": kept, "time": now()});
-            snaps.checkpoint_in_background(&first, move |commit| {
-                let _one = lock.lock();
-                record["commit"] = json!(commit);
-                let mut all = records_in(&path);
-                all.push(record);
-                let _ = write_json(&path, &all.into());
-            })
-        });
+        let checkpoint = self
+            .snaps
+            .as_ref()
+            .map(|snaps| turn::checkpoint(snaps, &self.dir, &self.records, agent.items.len(), &message));
         self.checkpoint = checkpoint.clone();
-        let context = std::mem::take(&mut self.fresh).then(|| (self.home.clone(), self.cwd.clone(), self.trusted()));
+        let context = std::mem::take(&mut self.fresh).then(|| {
+            let (home, cwd, trusted) = (self.home.clone(), self.cwd.clone(), self.trusted());
+            Box::new(move || home.context_block(&cwd, trusted)) as turn::Context
+        });
         let (snaps, dir, said) = (self.snaps.clone(), self.dir.clone(), self.said.clone());
         let job = Job { message, images, context, checkpoint, snaps, dir, said };
         let sender = self.sender.clone();
@@ -992,13 +986,13 @@ impl Repl {
     }
 
     fn ended(&mut self, ended: Ended) {
-        let Ended { agent, outcome, seconds } = ended;
+        let Ended { agent, outcome, seconds, .. } = ended;
         self.agent = Some(agent);
         self.working = None;
         let mut fine = false;
         match outcome {
             Outcome::Interrupted => self.renderer.interrupted(),
-            Outcome::Failed(why) => {
+            Outcome::Failed(why) | Outcome::Busy(why) => {
                 self.renderer.settle(false);
                 self.renderer.close_turn(rich(Ink::Err, why));
             }
@@ -1151,14 +1145,6 @@ impl Repl {
         };
         self.say(&format!("The model will see this output {later} (!! runs without sharing)."), Ink::Dim);
         Ok(())
-    }
-}
-
-/// messages.json: each message that started a turn, where the transcript stood before it, and the files' checkpoint.
-pub(super) fn records_in(path: &Path) -> Vec<Value> {
-    match read_json(path) {
-        Ok(Some(Value::Array(records))) => records,
-        _ => Vec::new(),
     }
 }
 

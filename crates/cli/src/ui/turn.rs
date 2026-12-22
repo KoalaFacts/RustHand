@@ -1,23 +1,27 @@
 //! One turn of the model, in a thread of its own.
 
+use super::text::fit;
 use crate::export;
-use crate::settings::Home;
-use crate::snapshots::Snapshots;
+use crate::snapshots::{Diff, Snapshots};
 use rusthand_runtime::agent::{Agent, Gate, RunError};
 use rusthand_runtime::errors::CallError;
 use rusthand_runtime::images::image_part;
 use rusthand_runtime::providers::{ANTHROPIC, CHAT, RESPONSES};
+use rusthand_runtime::util::{now, read_json, write_json};
 use serde_json::{json, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+pub type Context = Box<dyn FnOnce() -> String + Send>;
 
 pub struct Job {
     pub message: String,
     pub images: Vec<Vec<u8>>,
-    /// The first message of a session carries the folder's context: whose, which folder, and whether it is trusted.
-    pub context: Option<(Home, PathBuf, bool)>,
+    /// What goes before the message: the folder's context, in the first one of a session. Collected in the turn's
+    /// thread, since it asks Git.
+    pub context: Option<Context>,
     pub checkpoint: Option<Gate>,
     pub snaps: Option<Arc<Snapshots>>,
     pub dir: PathBuf,
@@ -33,23 +37,34 @@ pub enum Outcome {
     /// The person stopped it.
     Interrupted,
     Failed(String),
+    /// Another process works on the session: the message was not taken.
+    Busy(String),
 }
 
 pub struct Ended {
     pub agent: Agent,
     pub outcome: Outcome,
     pub seconds: f64,
+    /// Which files the turn changed.
+    pub changes: Option<Diff>,
 }
 
-pub fn run(mut agent: Agent, synced: Result<bool, CallError>, job: Job) -> Ended {
+pub fn run(mut agent: Agent, synced: Result<bool, CallError>, mut job: Job) -> Ended {
     let start = Instant::now();
     let outcome = match synced {
         Err(e) => Outcome::Failed(format!("error: {e}")),
-        Ok(_) => catch_unwind(AssertUnwindSafe(|| submit(&mut agent, &job)))
+        Ok(_) => catch_unwind(AssertUnwindSafe(|| submit(&mut agent, &mut job)))
             .unwrap_or_else(|_| Outcome::Failed("error: something went wrong in this program; see /export".into())),
     };
     agent.tools_gate = None;
-    Ended { agent, outcome, seconds: start.elapsed().as_secs_f64() }
+    let changes = match (&outcome, &job.snaps) {
+        (Outcome::Replied { .. }, Some(snaps)) => {
+            settled(job.checkpoint.as_ref());
+            finish(snaps)
+        }
+        _ => None,
+    };
+    Ended { agent, outcome, seconds: start.elapsed().as_secs_f64(), changes }
 }
 
 fn settled(checkpoint: Option<&Gate>) {
@@ -58,7 +73,7 @@ fn settled(checkpoint: Option<&Gate>) {
     }
 }
 
-fn submit(agent: &mut Agent, job: &Job) -> Outcome {
+fn submit(agent: &mut Agent, job: &mut Job) -> Outcome {
     // the snapshot of the files is taken while the model is first called: commands wait for it, the model does not
     agent.tools_gate = job.checkpoint.clone();
     let mut parts = Vec::new();
@@ -68,18 +83,9 @@ fn submit(agent: &mut Agent, job: &Job) -> Outcome {
         }
         parts.extend(image_part(image));
     }
-    let message = match &job.context {
-        Some((home, cwd, trusted)) => home.context_block(cwd, *trusted) + &job.message,
-        None => job.message.clone(),
-    };
+    let message = job.context.take().map(|context| context()).unwrap_or_default() + &job.message;
     match agent.submit(&message, &parts, false) {
-        Ok((status, summary)) => {
-            settled(job.checkpoint.as_ref());
-            if let Some(snaps) = &job.snaps {
-                finish(snaps);
-            }
-            Outcome::Replied { status, summary }
-        }
+        Ok((status, summary)) => Outcome::Replied { status, summary },
         Err(RunError::Stopped(CallError::Cancelled)) => {
             let said = job.said.lock().unwrap_or_else(|e| e.into_inner()).trim().to_string();
             match interrupted(agent, &said) {
@@ -87,19 +93,44 @@ fn submit(agent: &mut Agent, job: &Job) -> Outcome {
                 Err(e) => Outcome::Failed(format!("error: {e}")),
             }
         }
-        Err(RunError::Busy(e)) => Outcome::Failed(e.to_string()),
+        Err(RunError::Busy(e)) => Outcome::Busy(e.to_string()),
         Err(e) => Outcome::Failed(format!("error: {e}")),
     }
 }
 
 /// The turn's end: undo and rewind then take back only the turn's own edits.
-fn finish(snaps: &Snapshots) {
+fn finish(snaps: &Snapshots) -> Option<Diff> {
     if snaps.disabled().is_some() {
-        return;
+        return None;
     }
-    if let Some(last) = snaps.entries().pop().filter(|last| last.end.is_none()) {
-        // without it an undo is refused, which says so
-        let _ = snaps.diff(&last.commit, None, 0, "").and_then(|diff| snaps.finish(&last.commit, &diff.to));
+    let last = snaps.entries().pop().filter(|last| last.end.is_none())?;
+    // without it an undo is refused, which says so
+    let changes = snaps.diff(&last.commit, None, 0, "").ok()?;
+    snaps.finish(&last.commit, &changes.to).ok()?;
+    Some(changes)
+}
+
+/// Take the checkpoint of the files that a turn for `message` can be taken back to, and note both in messages.json:
+/// each message that started a turn, where the transcript (`items` long) stood before it, and the checkpoint.
+pub fn checkpoint(snaps: &Arc<Snapshots>, dir: &Path, records: &Arc<Mutex<()>>, items: usize, message: &str) -> Gate {
+    let first = fit(message.trim().lines().next().unwrap_or_default(), 80);
+    let (path, lock) = (dir.join("messages.json"), records.clone());
+    let kept: String = message.chars().take(4000).collect();
+    let mut record = json!({"items": items, "commit": null, "text": kept, "time": now()});
+    snaps.checkpoint_in_background(&first, move |commit| {
+        let _one = lock.lock();
+        record["commit"] = json!(commit);
+        let mut all = records_in(&path);
+        all.push(record);
+        let _ = write_json(&path, &all.into());
+    })
+}
+
+/// What messages.json holds.
+pub fn records_in(path: &Path) -> Vec<Value> {
+    match read_json(path) {
+        Ok(Some(Value::Array(records))) => records,
+        _ => Vec::new(),
     }
 }
 

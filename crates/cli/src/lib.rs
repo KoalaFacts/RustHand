@@ -1,6 +1,7 @@
 //! Everything around the runtime: settings, sessions on disk, the command line and the interfaces.
 //! A pure Rust port of microsoft/FreeHand's `src/freehand/`. See PLAN.md.
 
+pub mod acp;
 pub mod assets;
 pub mod check;
 pub mod cli;
@@ -8,6 +9,7 @@ pub mod clipboard;
 pub mod commands;
 pub mod connections;
 pub mod context;
+pub mod control;
 pub mod export;
 pub mod gitflow;
 pub mod gitrun;

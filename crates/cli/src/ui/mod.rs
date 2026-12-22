@@ -23,7 +23,7 @@ pub mod slash;
 pub mod syntax;
 pub mod text;
 pub mod theme;
-mod turn;
+pub(crate) mod turn;
 pub mod vi;
 
 use crate::session::Result;

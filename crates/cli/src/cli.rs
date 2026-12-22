@@ -1,5 +1,6 @@
 //! The command line: options, subcommands, and what runs without one.
 
+use crate::acp;
 use crate::check;
 use crate::commands;
 use crate::headless::{self, Print};
@@ -85,6 +86,8 @@ enum Command {
     Trust(Trust),
     /// MCP servers: list, add, remove; `tools` and `call` reach one from a command
     Mcp(Mcp),
+    /// ACP v1 agent over standard input and output, for editors and other clients
+    Acp,
     /// Offline check of the environment and of what is private (no API calls)
     Doctor,
 }
@@ -323,9 +326,8 @@ fn run(cli: Cli, home: &Home) -> commands::Outcome {
         Some(Command::Trust(args)) => return commands::trust(home, !args.no),
         Some(Command::Mcp(args)) => return mcpcommands::run(home, args.action),
         Some(Command::Doctor) => return commands::doctor(home),
-        None => {}
+        Some(Command::Acp) | None => {}
     }
-    let cwd = std::env::current_dir()?;
     let mut overrides = Config::new();
     for (key, value) in [
         ("model", &cli.model),
@@ -338,6 +340,10 @@ fn run(cli: Cli, home: &Home) -> commands::Outcome {
             overrides.insert(key.into(), value.into());
         }
     }
+    if matches!(cli.command, Some(Command::Acp)) {
+        return acp::run(home, overrides);
+    }
+    let cwd = std::env::current_dir()?;
     if cli.provider.as_deref() == Some("openai-chat") && (cli.api_base.is_none() || cli.model.is_none()) {
         eprintln!(
             "--provider openai-chat needs --api-base and --model (for example --api-base \

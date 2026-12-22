@@ -155,12 +155,13 @@ about 3 hours.
 
 ### Phase 6: MCP and ACP
 - [x] `mcp.rs`: stdio and HTTP/SSE transports, `mcp list/add/remove/tools/call`, daemon
-- [ ] `acp.rs`: ACP v1 agent over stdio
+- [x] `acp.rs`: ACP v1 agent over stdio
 - [ ] `acp_mcp.rs` bridge
 
 ### Phase 7: web interface, server side
 - [ ] `server.rs`: local HTTP server, auth token, static assets, event stream
-- [ ] `control.rs`: session control plane used by the browser
+- [ ] `control.rs`, second half: session control plane used by the browser: queueing and steering, state, settings, undo,
+      rewind, branch, `!command`, a turn of another process (its history and turns came with `acp.rs`)
 - [ ] `workbench.rs`, `terminals.rs`, `html_preview.rs`, `daemon.rs`
 - [ ] API contract document: every route and event the upstream JavaScript uses, with Rust types shared by server and UI
 

@@ -40,9 +40,10 @@ Phase 6: MCP and ACP
 - `ui/repl` (one thread owns the screen; keys, the agent and questions come to it as messages), `turn` (a turn in its own thread), `ask` (pickers, a line, waiting), `actions` (slash commands), `signin`, `back` (undo, rewind); tests/repl.rs drives it through a fake screen
 - `ui/screen`: the terminal (raw mode, alternate screen, colours, mouse, keyboard thread, lending it to an editor); tests/terminal.rs runs the program in a pseudo-terminal. `rusthand` alone now starts a session
 - `mcp` (stdio, HTTP and event streams, a server kept running across calls), `mcpcommands` (`rusthand mcp ...`), `/mcp`; the first message names the servers; `proc::spawn_detached`
+- `acp` (`rusthand acp`: JSON-RPC over standard input and output, sessions, prompts, cancel, load with replay) and the first half of `control` (a session driven by a program: `history`, turns, events); `ui/turn` is shared with the terminal
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 6: `acp.rs`: ACP v1 agent over stdio (needs the turns and history of `control.rs`)
+- Phase 6: `acp_mcp.rs` bridge
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -141,3 +142,4 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: REPL loop: done (all commands but /mcp, which needs Phase 6).
 - 2026-12-22: Full-screen mode: done; ConPTY not tried on real Windows.
 - 2026-12-22: mcp.rs: done (Linux and, under Wine, Windows; only fake servers).
+- 2026-12-22: acp.rs: done, with the first half of control.rs (box split in PLAN.md). A client's MCP servers wait for the next box.

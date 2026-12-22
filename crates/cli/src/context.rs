@@ -133,9 +133,16 @@ impl Home {
     }
 
     /// Environment and instructions, sent once at the start of a session as part of the first message: the person's
-    /// own AGENTS.md, the project's, where the skills are, and which MCP servers there are. `project` is false in a folder the person does not
-    /// trust, whose AGENTS.md and skills are then left out. Nothing is added for what is not there.
+    /// own AGENTS.md, the project's, where the skills are, and which MCP servers there are. `project` is false in a
+    /// folder the person does not trust, whose AGENTS.md and skills are then left out. Nothing is added for what is not
+    /// there.
     pub fn context_block(&self, cwd: &Path, project: bool) -> String {
+        let servers: Vec<String> = mcp::servers(&self.load_settings()).keys().cloned().collect();
+        self.context_with(cwd, project, &servers)
+    }
+
+    /// The same for a session that reaches these MCP servers.
+    pub fn context_with(&self, cwd: &Path, project: bool, servers: &[String]) -> String {
         let mut parts = vec![format!("<environment>\n{}\n</environment>", environment(cwd))];
         let mine = self.user_file().map(|f| (f, "user_instructions"));
         let theirs = if project { project_files(cwd) } else { Vec::new() };
@@ -161,10 +168,8 @@ impl Home {
                 rows.join("\n")
             ));
         }
-        let servers = mcp::servers(&self.load_settings());
         if !servers.is_empty() {
-            let names: Vec<&str> = servers.keys().map(String::as_str).collect();
-            parts.push(mcp::note(&names, &format!("{} mcp", own_command())));
+            parts.push(mcp::note(servers, &format!("{} mcp", own_command())));
         }
         format!("<context>\n{}\n</context>\n\n", parts.join("\n"))
     }
