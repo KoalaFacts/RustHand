@@ -15,9 +15,10 @@ Phase 1: runtime leaves
 - runtime: util, pricing, tools, images, brand (names and data directory), pyjson (JSON text exactly as Python writes it: use it for everything sent, stored or hashed)
 - rust-toolchain, rustfmt, clippy, .gitattributes, GitHub Actions workflow (Windows, Linux, macOS)
 - runtime: errors (CallError, ModelError, network sorting, retry-after), shellenv, progress, proc (process trees: Unix sessions, Windows Job Objects)
+- runtime: sse (events, Responses stream assembly, whole-reply check), calltrace (upstream file format; hashes checked against upstream)
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 1: `sse.rs` and `calltrace.rs`, with tests ported from `test_calltrace.py`
+- Phase 1: `wsclient.rs`, tested against a local fake WebSocket server (port of `fake_ws.py`)
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -50,3 +51,4 @@ Phase 1: runtime leaves
 - 2026-12-22: `util.rs`, `pricing.rs`, `tools.rs`: done.
 - 2026-12-22: Add `rust-toolchain.toml`: done.
 - 2026-12-22: `errors.rs`, `images.rs`, `shellenv.rs`: done.
+- 2026-12-22: `sse.rs` and `calltrace.rs`: done.

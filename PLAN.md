@@ -114,7 +114,7 @@ about 3 hours.
 
 ### Phase 1: runtime leaves
 - [x] `errors.rs`, `images.rs`, `shellenv.rs` (Windows environment as well), `progress.rs`, and `proc.rs` (D14)
-- [ ] `sse.rs` and `calltrace.rs`, with tests ported from `test_calltrace.py`
+- [x] `sse.rs` and `calltrace.rs`, with tests ported from `test_calltrace.py`
 - [ ] `wsclient.rs`, tested against a local fake WebSocket server (port of `fake_ws.py`)
 
 ### Phase 2: auth and providers
