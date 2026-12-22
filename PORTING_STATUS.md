@@ -4,7 +4,7 @@ Plan: see PLAN.md (phases, layout, decisions, per-run protocol).
 Upstream: https://github.com/microsoft/FreeHand pinned at 5b1136d2f0372bd68d44023bda549e4a83017723 (0.1.4)
 
 ## Current phase
-Phase 1: runtime leaves
+Phase 2: auth and providers
 
 ## Done
 - Workspace skeleton: crates/runtime (rusthand-runtime), crates/cli (rusthand); builds clean
@@ -16,9 +16,10 @@ Phase 1: runtime leaves
 - rust-toolchain, rustfmt, clippy, .gitattributes, GitHub Actions workflow (Windows, Linux, macOS)
 - runtime: errors (CallError, ModelError, network sorting, retry-after), shellenv, progress, proc (process trees: Unix sessions, Windows Job Objects)
 - runtime: sse (events, Responses stream assembly, whole-reply check), calltrace (upstream file format; hashes checked against upstream)
+- runtime: net (TLS trust, proxies, Abort to cut a call from another thread), http (ureq wrapper), wsclient (frames, proxies, TLS in TLS)
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 1: `wsclient.rs`, tested against a local fake WebSocket server (port of `fake_ws.py`)
+- Phase 2: Test harness: fake provider HTTP server (port of `fakes.py`, `fake_providers.py`)
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -26,7 +27,8 @@ Phase 1: runtime leaves
   owner can run `cargo test` natively.
 - D3: `ureq` with `rustls` uses the `ring` crypto provider (Rust, assembly and some C, compiled from source) rather than
   ureq's default `aws-lc-rs` (a large C library that needs CMake and NASM on Windows). A pure-Rust provider exists
-  (`rustls-rustcrypto`, still a 0.1 pre-release): the owner may prefer it; it is one line in `runtime/src/tls.rs`.
+  (`rustls-rustcrypto`, still a 0.1 pre-release): the owner may prefer it; it is one line in `runtime/src/net.rs`.
+  rustls 0.23.49 marks `ring` deprecated because it has no post-quantum key exchange, so a later rustls may drop it.
 
 ## Windows check without rustup (cloud container, Ubuntu 24.04, Rust 1.97.0)
 1. `apt-get update && apt-get download rust-1.97-src && apt-get install gcc-mingw-w64-x86-64 wine64 wine`; unpack the
@@ -52,3 +54,4 @@ Phase 1: runtime leaves
 - 2026-12-22: Add `rust-toolchain.toml`: done.
 - 2026-12-22: `errors.rs`, `images.rs`, `shellenv.rs`: done.
 - 2026-12-22: `sse.rs` and `calltrace.rs`: done.
+- 2026-12-22: `wsclient.rs`, tested: done.

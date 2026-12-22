@@ -193,6 +193,11 @@ impl From<io::Error> for NetError {
                 Some(tls) => return NetError::from(tls.clone()),
                 None => NetKind::Protocol,
             },
+            // a body reader wraps what is not input/output (bad framing, a silent peer)
+            _ if e.get_ref().is_some_and(|inner| inner.is::<ureq::Error>()) => {
+                let inner = e.into_inner().and_then(|inner| inner.downcast::<ureq::Error>().ok());
+                return inner.map_or(NetError::new(NetKind::Protocol, ""), |e| (*e).into());
+            }
             _ => NetKind::Local,
         };
         NetError::new(kind, e.to_string())

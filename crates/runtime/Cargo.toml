@@ -11,8 +11,11 @@ getrandom.workspace = true
 httpdate.workspace = true
 regex.workspace = true
 rustls.workspace = true
+rustls-platform-verifier.workspace = true
 serde_json.workspace = true
+sha1.workspace = true
 sha2.workspace = true
+ureq.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
@@ -27,4 +30,5 @@ windows-sys = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+rcgen.workspace = true
 tempfile.workspace = true

@@ -4,7 +4,9 @@
 pub mod brand;
 pub mod calltrace;
 pub mod errors;
+pub mod http;
 pub mod images;
+pub mod net;
 pub mod pricing;
 pub mod proc;
 pub mod progress;
@@ -13,3 +15,4 @@ pub mod shellenv;
 pub mod sse;
 pub mod tools;
 pub mod util;
+pub mod wsclient;
