@@ -59,7 +59,7 @@ pub fn takes_system(model: &str) -> bool {
 }
 
 /// Where a Vertex AI address leads: (root, project, location).
-fn vertex_parts(base: &str) -> Option<(&str, &str, &str)> {
+pub fn vertex_parts(base: &str) -> Option<(&str, &str, &str)> {
     pattern!(VERTEX, r"^(https?://[^/]+/v1)/projects/([^/]+)/locations/([^/]+)/?$");
     let (_, [root, project, location]) = VERTEX.captures(base)?.extract();
     Some((root, project, location))

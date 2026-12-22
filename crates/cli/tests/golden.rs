@@ -4,10 +4,12 @@
 use rusthand_app::connections::switch_provider;
 use rusthand_app::context::front_matter;
 use rusthand_app::export;
+use rusthand_app::modelicons::icon_for;
 use rusthand_app::session::clip_title;
 use rusthand_app::settings::{fit_effort, Config, Home};
 use rusthand_runtime::util::write_json;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 fn golden(part: &str) -> Vec<Value> {
@@ -126,4 +128,12 @@ fn a_session_is_exported_as_upstream_does() {
     let apart = |html: &str| html.replace("><", ">\n<");
     same_lines(&apart(body), &apart(want).into());
     assert_eq!(end.rsplit("session ").next(), want_end.rsplit("session ").next());
+}
+
+#[test]
+fn models_get_upstreams_icons() {
+    let golden: BTreeMap<String, String> = serde_json::from_str(include_str!("golden/icons.json")).unwrap();
+    let wrong = golden.iter().filter(|(name, icon)| icon_for(name).unwrap_or_default() != **icon);
+    let wrong: Vec<String> = wrong.map(|(name, icon)| format!("{name}: {:?}, not {icon}", icon_for(name))).collect();
+    assert!(wrong.is_empty() && golden.len() > 400, "{wrong:#?}");
 }

@@ -222,6 +222,14 @@ impl Agent {
         self.call_model(None)
     }
 
+    /// One request that is not the conversation's: no tools and no second try. Its use is not counted.
+    pub fn ask_once(&mut self, prompt: &str, items: Vec<Value>) -> Result<Reply, CallError> {
+        let request = Request { cfg: self.cfg.clone(), prompt: prompt.into(), items };
+        let (token, kind) = self.credentials(false)?;
+        self.control.check()?;
+        self.send_once(Some(&request), token.as_deref(), kind)
+    }
+
     /// Call the model with the conversation, or with a request of its own. The error is the one the turn ends with.
     pub(crate) fn call_model(&mut self, request: Option<&Request>) -> Result<Reply, CallError> {
         let (mut force_refresh, mut refreshed) = (false, false);

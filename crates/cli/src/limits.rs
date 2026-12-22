@@ -25,7 +25,7 @@ const CACHE_S: f64 = 60.0;
 const PACKAGE: [&str; 3] = ["install", "-g", "@openai/codex"];
 
 /// A program by the names it can have here, on PATH and then in `places`.
-fn find(name: &str, places: &[PathBuf]) -> Option<PathBuf> {
+pub fn find(name: &str, places: &[PathBuf]) -> Option<PathBuf> {
     let names = if cfg!(windows) { vec![format!("{name}.exe"), format!("{name}.cmd")] } else { vec![name.to_string()] };
     let path = std::env::var_os("PATH").unwrap_or_default();
     let dirs: Vec<PathBuf> = std::env::split_paths(&path).chain(places.iter().cloned()).collect();

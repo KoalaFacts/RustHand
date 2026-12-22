@@ -140,8 +140,8 @@ about 3 hours.
 - [x] `check`: live check of a provider with a tiny agent run (tested against the scripted services)
 - [x] `sessions`, `trace`, `export` (with a session's automatic title and its Markdown export), `gc`, `stats`, `limits`
 - [x] `snapshots.rs`: a checkpoint before every turn, `/undo` and rewind
-- [ ] `gitflow.rs`, the rest of `connections.rs` (adding, editing and removing connections)
-- [ ] `modelicons.rs`, `suggestions.rs`
+- [x] `gitflow.rs`, the rest of `connections.rs` (adding, editing and removing connections)
+- [x] `modelicons.rs`, `suggestions.rs`
 
 ### Phase 5: interactive terminal UI
 - [ ] Input layer: line editor, paste, image attachment, slash commands (`inputs.py`)

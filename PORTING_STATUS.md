@@ -4,7 +4,7 @@ Plan: see PLAN.md (phases, layout, decisions, per-run protocol).
 Upstream: https://github.com/microsoft/FreeHand pinned at 5b1136d2f0372bd68d44023bda549e4a83017723 (0.1.4)
 
 ## Current phase
-Phase 4: CLI and sessions
+Phase 5: interactive terminal UI
 
 ## Done
 - Workspace skeleton: crates/runtime (rusthand-runtime), crates/cli (rusthand); builds clean
@@ -32,9 +32,11 @@ Phase 4: CLI and sessions
 - `check`: model list, a tiny agent run, reasoning round trip (the last only with a ChatGPT sign-in, so not yet tried live)
 - `sessions`, `trace`, `stats`, `gc`; export (timeline, Markdown, HTML), automatic titles, `limits` (used by the web interface later); compared with upstream in tests/golden/export.json
 - `snapshots`, `gitrun`: checkpoints, undo, rewind around the person's own edits; files come back byte for byte whatever autocrlf or .gitattributes say; git never writes to the project (GIT_OPTIONAL_LOCKS=0)
+- `gitflow` (commit, push, pull request page, worktrees, merge back), `connections` (add, edit, remove, models, picker)
+- `modelicons` (checked against upstream for 580 names), `suggestions`. Rebuilding model-icons.json from its sources belongs to xtask (Phase 7)
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 4: `gitflow.rs`, the rest of `connections.rs` (adding, editing and removing connections)
+- Phase 5: Input layer: line editor, paste, image attachment, slash commands (`inputs.py`)
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -106,3 +108,5 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: `check`: done.
 - 2026-12-22: `sessions`, `trace`: done.
 - 2026-12-22: `snapshots.rs`: done.
+- 2026-12-22: `gitflow.rs`: done.
+- 2026-12-22: `modelicons.rs`: done.

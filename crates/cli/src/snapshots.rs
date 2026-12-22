@@ -271,7 +271,17 @@ impl Snapshots {
         let add = ["add", "-A", "--", "."].into_iter().chain(skipped.iter().map(String::as_str));
         self.git(&add.collect::<Vec<_>>())?;
         self.git(&["commit", "-q", "--allow-empty", "--no-verify", "-m", message])?;
-        Ok(self.git(&["rev-parse", "HEAD"])?.trim().to_string())
+        self.head()
+    }
+
+    /// The commit just made. Read from its file when it is there: starting git takes a tenth of a second on Windows.
+    fn head(&self) -> Result<String> {
+        let read = |name: &str| std::fs::read_to_string(self.git_dir.join(name)).ok();
+        let id = read("HEAD").and_then(|head| read(head.trim().strip_prefix("ref: ")?));
+        match id.map(|id| id.trim().to_string()).filter(|id| id.len() >= 40) {
+            Some(id) => Ok(id),
+            None => Ok(self.git(&["rev-parse", "HEAD"])?.trim().to_string()),
+        }
     }
 
     /// In a git repository: read the project's objects instead of storing a copy (they are never written to).
