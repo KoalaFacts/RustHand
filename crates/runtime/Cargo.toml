@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 base64.workspace = true
+chrono.workspace = true
 getrandom.workspace = true
 httpdate.workspace = true
 regex.workspace = true
@@ -31,4 +32,5 @@ windows-sys = { workspace = true, features = [
 
 [dev-dependencies]
 rcgen.workspace = true
+rsa.workspace = true
 tempfile.workspace = true

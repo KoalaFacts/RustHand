@@ -12,6 +12,16 @@ pub fn now() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO).as_secs_f64()
 }
 
+/// A time (seconds since the epoch) in UTC, in `strftime` format.
+pub fn utc_time(at: f64, format: &str) -> String {
+    chrono::DateTime::from_timestamp(at as i64, 0).unwrap_or_default().format(format).to_string()
+}
+
+/// The time now where the person is, in `strftime` format.
+pub fn local_time(format: &str) -> String {
+    chrono::Local::now().format(format).to_string()
+}
+
 /// The SHA-256 of `data` in lowercase hex.
 pub fn sha(data: &[u8]) -> String {
     hex(&Sha256::digest(data))
@@ -199,6 +209,8 @@ mod tests {
     fn small_formats() {
         assert_eq!(sha(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         assert_eq!([0, 999, 1000, 1234567, -1234].map(commas), ["0", "999", "1,000", "1,234,567", "-1,234"]);
+        assert_eq!(utc_time(1_797_908_572.9, "%Y-%m-%dT%H:%M:%SZ"), "2026-12-22T03:02:52Z");
+        assert_eq!(local_time("%H:%M:%S").len(), 8);
         let id = uuid4_hex();
         assert_eq!((id.len(), &id[12..13]), (32, "4"));
         assert_eq!(uuid_text(&id).unwrap().replace('-', ""), id);

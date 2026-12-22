@@ -18,9 +18,10 @@ Phase 2: auth and providers
 - runtime: sse (events, Responses stream assembly, whole-reply check), calltrace (upstream file format; hashes checked against upstream)
 - runtime: net (TLS trust, proxies, Abort to cut a call from another thread), http (ureq wrapper), wsclient (frames, proxies, TLS in TLS)
 - tests/common: scripted Responses (HTTP and WebSocket), Messages, Chat Completions and sign-in services
+- runtime: auth (ChatGPT sign-in, refresh, API keys), google (Vertex AI: user, service account and metadata-server credentials read directly, no Google library)
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 2: `auth.rs`: key storage, `auth.json` format, token refresh (`test_auth.py`)
+- Phase 2: `providers/responses.rs` (OpenAI Responses API, HTTP and WebSocket)
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -57,3 +58,4 @@ Phase 2: auth and providers
 - 2026-12-22: `sse.rs` and `calltrace.rs`: done.
 - 2026-12-22: `wsclient.rs`, tested: done.
 - 2026-12-22: Test harness: fake provider: done.
+- 2026-12-22: `auth.rs`: key storage: done.
