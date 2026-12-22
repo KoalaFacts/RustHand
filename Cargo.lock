@@ -817,8 +817,12 @@ dependencies = [
 name = "rusthand"
 version = "0.0.1"
 dependencies = [
+ "regex",
  "rusthand-runtime",
+ "rustix",
  "serde_json",
+ "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -1,0 +1,7933 @@
+{
+"new_config": [
+{
+"settings": {},
+"overrides": {},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-sol",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 500000
+}
+},
+{
+"settings": {},
+"overrides": {},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-sol",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 500000
+}
+},
+{
+"settings": {},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"overrides": {},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.moonshot.ai/v1",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1048576
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"overrides": {},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.moonshot.ai/v1",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1048576
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.moonshot.ai/v1",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.moonshot.ai/v1",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.mistral.ai/v1",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.mistral.ai/v1",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.moonshot.ai/v1",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.moonshot.ai/v1",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"overrides": {},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.moonshot.ai/v1",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "medium",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1048576
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"overrides": {},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.moonshot.ai/v1",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "medium",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1048576
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "medium",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.moonshot.ai/v1",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "medium",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "medium",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.moonshot.ai/v1",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "medium",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "medium",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "medium",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "medium",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "medium",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.mistral.ai/v1",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.mistral.ai/v1",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "nobody/knows",
+"reasoning_effort": "medium",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.moonshot.ai/v1",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "medium",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "nobody/knows",
+"reasoning_effort": "medium",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "MOONSHOT_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.moonshot.ai/v1",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "medium",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"overrides": {},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"bash_timeout_s": 9,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 272000
+}
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"overrides": {},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"bash_timeout_s": 9,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 272000
+}
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"bash_timeout_s": 9,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"bash_timeout_s": 9,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"bash_timeout_s": 9,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"bash_timeout_s": 9,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"bash_timeout_s": 9,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"bash_timeout_s": 9,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"bash_timeout_s": 9,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"bash_timeout_s": 9,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"bash_timeout_s": 9,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"bash_timeout_s": 9,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"overrides": {},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-sol",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 500000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"overrides": {},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-sol",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 500000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"overrides": {},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "gw-anthropic-claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000",
+"accounts": {
+"gw-": "team-a"
+},
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"overrides": {},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "gw-anthropic-claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000",
+"accounts": {
+"gw-": "team-a"
+},
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"overrides": {},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "gemini-4-neon",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1048576
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"overrides": {},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "gemini-4-neon",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1048576
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "GW_KEY",
+"retry_budget_s": null,
+"api_base": "http://127.0.0.1:4000/v1",
+"accounts": {
+"gw-": "team-a"
+},
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"overrides": {},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "xhigh",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 200000
+}
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"overrides": {},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "xhigh",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 200000
+}
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "xhigh",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "xhigh",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "xhigh",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "xhigh",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "xhigh",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 200000
+}
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "xhigh",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 200000
+}
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "nobody/knows",
+"reasoning_effort": "xhigh",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "xhigh",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "nobody/knows",
+"reasoning_effort": "xhigh",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "xhigh",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"overrides": {},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6-sol",
+"reasoning_effort": "low",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"max_output_tokens": 77,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": 77,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1234,
+"request_extra": null,
+"service_tier": null
+}
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"overrides": {},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6-sol",
+"reasoning_effort": "low",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"max_output_tokens": 77,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": 77,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1234,
+"request_extra": null,
+"service_tier": null
+}
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"max_output_tokens": 77,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": 77,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000,
+"request_extra": null,
+"service_tier": null
+}
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"max_output_tokens": 77,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": 77,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000,
+"request_extra": null,
+"service_tier": null
+}
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"max_output_tokens": 77,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": 77,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000,
+"request_extra": null,
+"service_tier": null
+}
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"max_output_tokens": 77,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": 77,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000,
+"request_extra": null,
+"service_tier": null
+}
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"overrides": {},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-sol",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"context_window": 5000,
+"max_turns": null,
+"reasoning_summary": "auto",
+"gateway": null,
+"connection_id": "abc",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 5000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+}
+}
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"overrides": {},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-sol",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"context_window": 5000,
+"gateway": null,
+"connection_id": "abc",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 5000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+}
+}
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"context_window": 5000,
+"max_turns": null,
+"reasoning_summary": "auto",
+"gateway": null,
+"connection_id": "abc",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 5000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+}
+}
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"context_window": 5000,
+"gateway": null,
+"connection_id": "abc",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 5000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+}
+}
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"max_turns": null,
+"reasoning_summary": "auto",
+"gateway": null,
+"connection_id": "abc",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"gateway": null,
+"connection_id": "abc",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"max_turns": null,
+"reasoning_summary": "auto",
+"gateway": null,
+"connection_id": "abc",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"gateway": null,
+"connection_id": "abc",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"max_turns": null,
+"reasoning_summary": "auto",
+"gateway": null,
+"connection_id": "abc",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"gateway": null,
+"connection_id": "abc",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"context_window": 20000,
+"max_turns": null,
+"reasoning_summary": "auto",
+"gateway": null,
+"connection_id": "abc",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+}
+}
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"context_window": 20000,
+"gateway": null,
+"connection_id": "abc",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+}
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"overrides": {},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "K",
+"retry_budget_s": null,
+"api_base": "http://h/claude",
+"accounts": null,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"overrides": {},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "K",
+"retry_budget_s": null,
+"api_base": "http://h/claude",
+"accounts": null,
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "K",
+"retry_budget_s": null,
+"api_base": "http://h/v1",
+"accounts": null,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "K",
+"retry_budget_s": null,
+"api_base": "http://h/v1",
+"accounts": null,
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "K",
+"retry_budget_s": null,
+"api_base": "http://h/v1",
+"accounts": null,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "api_key",
+"api_key_env": "K",
+"retry_budget_s": null,
+"api_base": "http://h/v1",
+"accounts": null,
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"gateway": {}
+},
+"overrides": {},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-sol",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 500000
+}
+},
+{
+"settings": {
+"gateway": {}
+},
+"overrides": {},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-sol",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 500000
+}
+},
+{
+"settings": {
+"gateway": {}
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"gateway": {}
+},
+"overrides": {
+"model": "gpt-6.1-terra"
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "gpt-6.1-terra",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1050000
+}
+},
+{
+"settings": {
+"gateway": {}
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {}
+},
+"overrides": {
+"provider": "anthropic"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-opus-5-5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {}
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": true,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {}
+},
+"overrides": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max"
+},
+"interactive": false,
+"want": {
+"provider": "anthropic",
+"model": "claude-sonnet-5",
+"reasoning_effort": "max",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "ANTHROPIC_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.anthropic.com",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "max",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 1000000
+}
+},
+{
+"settings": {
+"gateway": {}
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": true,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"gateway": {}
+},
+"overrides": {
+"provider": "openai-chat",
+"api_base": "https://api.mistral.ai/v1",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "low"
+},
+"interactive": false,
+"want": {
+"provider": "openai-chat",
+"model": "mistral-medium-3.5",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "low",
+"context_window": null,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 256000,
+"api_base": "https://api.mistral.ai/v1"
+}
+},
+{
+"settings": {
+"gateway": {}
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": true,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"max_turns": null,
+"reasoning_summary": "auto",
+"progress_updates": true,
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+},
+{
+"settings": {
+"gateway": {}
+},
+"overrides": {
+"model": "nobody/knows",
+"context_window": 20000
+},
+"interactive": false,
+"want": {
+"provider": "openai-responses",
+"model": "nobody/knows",
+"reasoning_effort": "high",
+"workdir": "/w",
+"auth": "auto",
+"api_key_env": "OPENAI_API_KEY",
+"retry_budget_s": null,
+"api_base": "https://api.openai.com/v1",
+"gateway": null,
+"connection_id": "current",
+"model_defaults": {
+"reasoning_effort": "high",
+"context_window": 20000,
+"max_output_tokens": null,
+"request_extra": null,
+"service_tier": null
+},
+"context_window": 20000
+}
+}
+],
+"switch": [
+{
+"settings": {},
+"provider": "anthropic",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {}
+},
+"Anthropic#": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "Anthropic#",
+"provider": "anthropic"
+},
+"dropped": []
+},
+{
+"settings": {},
+"provider": "openai-responses",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {}
+}
+},
+"active_connection": "current",
+"provider": "openai-responses"
+},
+"dropped": []
+},
+{
+"settings": {},
+"provider": "openai-chat",
+"extra": {
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {}
+},
+"Moonshot Kimi#https://api.moonshot.ai/v1": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+}
+}
+},
+"active_connection": "Moonshot Kimi#https://api.moonshot.ai/v1",
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"dropped": []
+},
+{
+"settings": {},
+"provider": "anthropic",
+"extra": {
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {}
+},
+"Current connection#https://x.example/anthropic": {
+"name": "Current connection",
+"config": {
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+}
+}
+},
+"active_connection": "Current connection#https://x.example/anthropic",
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"dropped": []
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"provider": "anthropic",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"model": "kimi-k3.1-pro",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY"
+}
+},
+"Anthropic#": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "Anthropic#",
+"provider": "anthropic"
+},
+"dropped": [
+"model",
+"api_base",
+"api_key_env"
+]
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"provider": "openai-responses",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"model": "kimi-k3.1-pro",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY"
+}
+},
+"OpenAI#": {
+"name": "OpenAI",
+"config": {
+"provider": "openai-responses"
+}
+}
+},
+"active_connection": "OpenAI#",
+"provider": "openai-responses"
+},
+"dropped": [
+"model",
+"api_base",
+"api_key_env"
+]
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"provider": "openai-chat",
+"extra": {
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"want": {
+"connections": {
+"current": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"model": "kimi-k3.1-pro",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY"
+}
+}
+},
+"active_connection": "current",
+"provider": "openai-chat",
+"model": "kimi-k3.1-pro",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY"
+},
+"dropped": []
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"provider": "anthropic",
+"extra": {
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"want": {
+"connections": {
+"current": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"model": "kimi-k3.1-pro",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY"
+}
+},
+"Current connection#https://x.example/anthropic": {
+"name": "Current connection",
+"config": {
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+}
+}
+},
+"active_connection": "Current connection#https://x.example/anthropic",
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"dropped": []
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"provider": "anthropic",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"reasoning_effort": "medium",
+"model": "kimi-k3.1-pro",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY"
+}
+},
+"Anthropic#": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "Anthropic#",
+"provider": "anthropic"
+},
+"dropped": [
+"model",
+"api_base",
+"api_key_env"
+]
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"provider": "openai-responses",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"reasoning_effort": "medium",
+"model": "kimi-k3.1-pro",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY"
+}
+},
+"OpenAI#": {
+"name": "OpenAI",
+"config": {
+"provider": "openai-responses"
+}
+}
+},
+"active_connection": "OpenAI#",
+"provider": "openai-responses"
+},
+"dropped": [
+"model",
+"api_base",
+"api_key_env"
+]
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"provider": "openai-chat",
+"extra": {
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"want": {
+"connections": {
+"current": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"reasoning_effort": "medium",
+"model": "kimi-k3.1-pro",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY"
+}
+}
+},
+"active_connection": "current",
+"provider": "openai-chat",
+"reasoning_effort": "medium",
+"model": "kimi-k3.1-pro",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY"
+},
+"dropped": []
+},
+{
+"settings": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro",
+"reasoning_effort": "medium"
+},
+"provider": "anthropic",
+"extra": {
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"want": {
+"connections": {
+"current": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"reasoning_effort": "medium",
+"model": "kimi-k3.1-pro",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY"
+}
+},
+"Current connection#https://x.example/anthropic": {
+"name": "Current connection",
+"config": {
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+}
+}
+},
+"active_connection": "Current connection#https://x.example/anthropic",
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"dropped": []
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"provider": "anthropic",
+"extra": {},
+"want": {
+"bash_timeout_s": 9,
+"junk": 1,
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"reasoning_effort": "max",
+"model": "gpt-6-astra"
+}
+},
+"Anthropic#": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "Anthropic#",
+"provider": "anthropic"
+},
+"dropped": [
+"model"
+]
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"provider": "openai-responses",
+"extra": {},
+"want": {
+"bash_timeout_s": 9,
+"junk": 1,
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"reasoning_effort": "max",
+"model": "gpt-6-astra"
+}
+}
+},
+"active_connection": "current",
+"reasoning_effort": "max",
+"model": "gpt-6-astra",
+"provider": "openai-responses"
+},
+"dropped": []
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"provider": "openai-chat",
+"extra": {
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"want": {
+"bash_timeout_s": 9,
+"junk": 1,
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"reasoning_effort": "max",
+"model": "gpt-6-astra"
+}
+},
+"Moonshot Kimi#https://api.moonshot.ai/v1": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+}
+}
+},
+"active_connection": "Moonshot Kimi#https://api.moonshot.ai/v1",
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"dropped": []
+},
+{
+"settings": {
+"model": "gpt-6-astra",
+"reasoning_effort": "max",
+"bash_timeout_s": 9,
+"junk": 1
+},
+"provider": "anthropic",
+"extra": {
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"want": {
+"bash_timeout_s": 9,
+"junk": 1,
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"reasoning_effort": "max",
+"model": "gpt-6-astra"
+}
+},
+"Current connection#https://x.example/anthropic": {
+"name": "Current connection",
+"config": {
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+}
+}
+},
+"active_connection": "Current connection#https://x.example/anthropic",
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"dropped": []
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"provider": "anthropic",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+}
+},
+"Anthropic#": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "Anthropic#",
+"provider": "anthropic"
+},
+"dropped": []
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"provider": "openai-responses",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+}
+},
+"OpenAI#": {
+"name": "OpenAI",
+"config": {
+"provider": "openai-responses"
+}
+}
+},
+"active_connection": "OpenAI#",
+"provider": "openai-responses"
+},
+"dropped": []
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"provider": "openai-chat",
+"extra": {
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+}
+},
+"Moonshot Kimi#https://api.moonshot.ai/v1": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+}
+}
+},
+"active_connection": "Moonshot Kimi#https://api.moonshot.ai/v1",
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"dropped": []
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+},
+"provider": "anthropic",
+"extra": {
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+}
+}
+},
+"Current connection#https://x.example/anthropic": {
+"name": "Current connection",
+"config": {
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+}
+}
+},
+"active_connection": "Current connection#https://x.example/anthropic",
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"dropped": []
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"provider": "anthropic",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+}
+},
+"Anthropic#": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "Anthropic#",
+"provider": "anthropic"
+},
+"dropped": [
+"model"
+]
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"provider": "openai-responses",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+}
+},
+"OpenAI#": {
+"name": "OpenAI",
+"config": {
+"provider": "openai-responses"
+}
+}
+},
+"active_connection": "OpenAI#",
+"provider": "openai-responses"
+},
+"dropped": [
+"model"
+]
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"provider": "openai-chat",
+"extra": {
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+}
+},
+"Moonshot Kimi#https://api.moonshot.ai/v1": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+}
+}
+},
+"active_connection": "Moonshot Kimi#https://api.moonshot.ai/v1",
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"dropped": []
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+},
+"provider": "anthropic",
+"extra": {
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gw-anthropic-claude-opus-5-5"
+}
+},
+"Current connection#https://x.example/anthropic": {
+"name": "Current connection",
+"config": {
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+}
+}
+},
+"active_connection": "Current connection#https://x.example/anthropic",
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"dropped": []
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"provider": "anthropic",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+}
+},
+"Anthropic#": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "Anthropic#",
+"provider": "anthropic"
+},
+"dropped": [
+"model"
+]
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"provider": "openai-responses",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+}
+},
+"OpenAI#": {
+"name": "OpenAI",
+"config": {
+"provider": "openai-responses"
+}
+}
+},
+"active_connection": "OpenAI#",
+"provider": "openai-responses"
+},
+"dropped": [
+"model"
+]
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"provider": "openai-chat",
+"extra": {
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+}
+},
+"Moonshot Kimi#https://api.moonshot.ai/v1": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+}
+}
+},
+"active_connection": "Moonshot Kimi#https://api.moonshot.ai/v1",
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"dropped": []
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+},
+"provider": "anthropic",
+"extra": {
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://127.0.0.1:4000/v1",
+"api_key_env": "GW_KEY",
+"accounts": {
+"gw-": "team-a"
+}
+},
+"model": "gemini-4-neon"
+}
+},
+"Current connection#https://x.example/anthropic": {
+"name": "Current connection",
+"config": {
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+}
+}
+},
+"active_connection": "Current connection#https://x.example/anthropic",
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"dropped": []
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"provider": "anthropic",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic",
+"reasoning_effort": "xhigh",
+"model": "claude-haiku-4-5"
+}
+}
+},
+"active_connection": "current",
+"provider": "anthropic",
+"reasoning_effort": "xhigh",
+"model": "claude-haiku-4-5"
+},
+"dropped": []
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"provider": "openai-responses",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic",
+"reasoning_effort": "xhigh",
+"model": "claude-haiku-4-5"
+}
+},
+"OpenAI#": {
+"name": "OpenAI",
+"config": {
+"provider": "openai-responses"
+}
+}
+},
+"active_connection": "OpenAI#",
+"provider": "openai-responses"
+},
+"dropped": [
+"model"
+]
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"provider": "openai-chat",
+"extra": {
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"want": {
+"connections": {
+"current": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic",
+"reasoning_effort": "xhigh",
+"model": "claude-haiku-4-5"
+}
+},
+"Moonshot Kimi#https://api.moonshot.ai/v1": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+}
+}
+},
+"active_connection": "Moonshot Kimi#https://api.moonshot.ai/v1",
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"dropped": []
+},
+{
+"settings": {
+"provider": "anthropic",
+"model": "claude-haiku-4-5",
+"reasoning_effort": "xhigh"
+},
+"provider": "anthropic",
+"extra": {
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"want": {
+"connections": {
+"current": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic",
+"reasoning_effort": "xhigh",
+"model": "claude-haiku-4-5"
+}
+},
+"Current connection#https://x.example/anthropic": {
+"name": "Current connection",
+"config": {
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+}
+}
+},
+"active_connection": "Current connection#https://x.example/anthropic",
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"dropped": []
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"provider": "anthropic",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"model": "gpt-6-sol",
+"max_output_tokens": 77,
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+}
+}
+},
+"Anthropic#": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "Anthropic#",
+"provider": "anthropic"
+},
+"dropped": [
+"model",
+"max_output_tokens",
+"model_options"
+]
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"provider": "openai-responses",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"model": "gpt-6-sol",
+"max_output_tokens": 77,
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+}
+}
+}
+},
+"active_connection": "current",
+"model": "gpt-6-sol",
+"max_output_tokens": 77,
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"provider": "openai-responses"
+},
+"dropped": []
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"provider": "openai-chat",
+"extra": {
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"model": "gpt-6-sol",
+"max_output_tokens": 77,
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+}
+}
+},
+"Moonshot Kimi#https://api.moonshot.ai/v1": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+}
+}
+},
+"active_connection": "Moonshot Kimi#https://api.moonshot.ai/v1",
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"dropped": [
+"max_output_tokens",
+"model_options"
+]
+},
+{
+"settings": {
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+},
+"model": "gpt-6-sol",
+"max_output_tokens": 77
+},
+"provider": "anthropic",
+"extra": {
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"model": "gpt-6-sol",
+"max_output_tokens": 77,
+"model_options": {
+"gpt-6-sol": {
+"context_window": 1234,
+"reasoning_effort": "low",
+"service_tier": null
+}
+}
+}
+},
+"Current connection#https://x.example/anthropic": {
+"name": "Current connection",
+"config": {
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+}
+}
+},
+"active_connection": "Current connection#https://x.example/anthropic",
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"dropped": [
+"max_output_tokens",
+"model_options"
+]
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"provider": "anthropic",
+"extra": {},
+"want": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "Anthropic#",
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"context_window": 5000
+}
+},
+"Anthropic#": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"provider": "anthropic"
+},
+"dropped": [
+"context_window"
+]
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"provider": "openai-responses",
+"extra": {},
+"want": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "current",
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"context_window": 5000
+}
+}
+},
+"context_window": 5000,
+"provider": "openai-responses"
+},
+"dropped": []
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"provider": "openai-chat",
+"extra": {
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"want": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "Moonshot Kimi#https://api.moonshot.ai/v1",
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"context_window": 5000
+}
+},
+"Moonshot Kimi#https://api.moonshot.ai/v1": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+}
+}
+},
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"dropped": [
+"context_window"
+]
+},
+{
+"settings": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "abc",
+"context_window": 5000
+},
+"provider": "anthropic",
+"extra": {
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"want": {
+"progress_updates": false,
+"compaction": {
+"enabled": true
+},
+"active_connection": "Current connection#https://x.example/anthropic",
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"context_window": 5000
+}
+},
+"Current connection#https://x.example/anthropic": {
+"name": "Current connection",
+"config": {
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+}
+}
+},
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"dropped": [
+"context_window"
+]
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"provider": "anthropic",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+}
+},
+"Anthropic#": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "Anthropic#",
+"provider": "anthropic"
+},
+"dropped": [
+"model"
+]
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"provider": "openai-responses",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+}
+},
+"OpenAI#": {
+"name": "OpenAI",
+"config": {
+"provider": "openai-responses"
+}
+}
+},
+"active_connection": "OpenAI#",
+"provider": "openai-responses"
+},
+"dropped": [
+"model"
+]
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"provider": "openai-chat",
+"extra": {
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+}
+},
+"Moonshot Kimi#https://api.moonshot.ai/v1": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+}
+}
+},
+"active_connection": "Moonshot Kimi#https://api.moonshot.ai/v1",
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"dropped": []
+},
+{
+"settings": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+},
+"provider": "anthropic",
+"extra": {
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"want": {
+"connections": {
+"current": {
+"name": "Gateway",
+"config": {
+"gateway": {
+"api_base": "http://h/v1/",
+"anthropic_api_base": "http://h/claude",
+"api_key_env": "K"
+},
+"model": "claude-opus-5"
+}
+},
+"Current connection#https://x.example/anthropic": {
+"name": "Current connection",
+"config": {
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+}
+}
+},
+"active_connection": "Current connection#https://x.example/anthropic",
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"dropped": []
+},
+{
+"settings": {
+"gateway": {}
+},
+"provider": "anthropic",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"gateway": {}
+}
+},
+"Anthropic#": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "Anthropic#",
+"provider": "anthropic"
+},
+"dropped": []
+},
+{
+"settings": {
+"gateway": {}
+},
+"provider": "openai-responses",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"gateway": {}
+}
+},
+"OpenAI#": {
+"name": "OpenAI",
+"config": {
+"provider": "openai-responses"
+}
+}
+},
+"active_connection": "OpenAI#",
+"provider": "openai-responses"
+},
+"dropped": []
+},
+{
+"settings": {
+"gateway": {}
+},
+"provider": "openai-chat",
+"extra": {
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"gateway": {}
+}
+},
+"Moonshot Kimi#https://api.moonshot.ai/v1": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+}
+}
+},
+"active_connection": "Moonshot Kimi#https://api.moonshot.ai/v1",
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"dropped": []
+},
+{
+"settings": {
+"gateway": {}
+},
+"provider": "anthropic",
+"extra": {
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {
+"gateway": {}
+}
+},
+"Current connection#https://x.example/anthropic": {
+"name": "Current connection",
+"config": {
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+}
+}
+},
+"active_connection": "Current connection#https://x.example/anthropic",
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"dropped": []
+},
+{
+"settings": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {}
+},
+"8b74f68e9b7a": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "8b74f68e9b7a",
+"provider": "anthropic"
+},
+"provider": "anthropic",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {}
+},
+"Anthropic#": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "Anthropic#",
+"provider": "anthropic"
+},
+"dropped": []
+},
+{
+"settings": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {}
+},
+"8b74f68e9b7a": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "8b74f68e9b7a",
+"provider": "anthropic"
+},
+"provider": "openai-responses",
+"extra": {},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {}
+},
+"Anthropic#": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "current",
+"provider": "openai-responses"
+},
+"dropped": []
+},
+{
+"settings": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {}
+},
+"8b74f68e9b7a": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "8b74f68e9b7a",
+"provider": "anthropic"
+},
+"provider": "openai-chat",
+"extra": {
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {}
+},
+"Anthropic#": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+},
+"Moonshot Kimi#https://api.moonshot.ai/v1": {
+"name": "Moonshot Kimi",
+"config": {
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+}
+}
+},
+"active_connection": "Moonshot Kimi#https://api.moonshot.ai/v1",
+"provider": "openai-chat",
+"api_base": "https://api.moonshot.ai/v1",
+"api_key_env": "MOONSHOT_API_KEY",
+"model": "kimi-k3.1-pro"
+},
+"dropped": []
+},
+{
+"settings": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {}
+},
+"8b74f68e9b7a": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+}
+},
+"active_connection": "8b74f68e9b7a",
+"provider": "anthropic"
+},
+"provider": "anthropic",
+"extra": {
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"want": {
+"connections": {
+"current": {
+"name": "OpenAI",
+"config": {}
+},
+"Anthropic#": {
+"name": "Anthropic",
+"config": {
+"provider": "anthropic"
+}
+},
+"Current connection#https://x.example/anthropic": {
+"name": "Current connection",
+"config": {
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+}
+}
+},
+"active_connection": "Current connection#https://x.example/anthropic",
+"provider": "anthropic",
+"api_base": "https://x.example/anthropic",
+"api_key_env": "X",
+"model": "m"
+},
+"dropped": []
+}
+],
+"fit": [
+{
+"effort": "none",
+"offered": [],
+"want": "none"
+},
+{
+"effort": "none",
+"offered": [
+"low",
+"high",
+"max"
+],
+"want": "low"
+},
+{
+"effort": "none",
+"offered": [
+"none",
+"high"
+],
+"want": "none"
+},
+{
+"effort": "none",
+"offered": [
+"none",
+"low",
+"medium",
+"high",
+"xhigh"
+],
+"want": "none"
+},
+{
+"effort": "none",
+"offered": [
+"none"
+],
+"want": "none"
+},
+{
+"effort": "none",
+"offered": [
+"low",
+"high"
+],
+"want": "low"
+},
+{
+"effort": "low",
+"offered": [],
+"want": "low"
+},
+{
+"effort": "low",
+"offered": [
+"low",
+"high",
+"max"
+],
+"want": "low"
+},
+{
+"effort": "low",
+"offered": [
+"none",
+"high"
+],
+"want": "high"
+},
+{
+"effort": "low",
+"offered": [
+"none",
+"low",
+"medium",
+"high",
+"xhigh"
+],
+"want": "low"
+},
+{
+"effort": "low",
+"offered": [
+"none"
+],
+"want": "none"
+},
+{
+"effort": "low",
+"offered": [
+"low",
+"high"
+],
+"want": "low"
+},
+{
+"effort": "medium",
+"offered": [],
+"want": "medium"
+},
+{
+"effort": "medium",
+"offered": [
+"low",
+"high",
+"max"
+],
+"want": "high"
+},
+{
+"effort": "medium",
+"offered": [
+"none",
+"high"
+],
+"want": "high"
+},
+{
+"effort": "medium",
+"offered": [
+"none",
+"low",
+"medium",
+"high",
+"xhigh"
+],
+"want": "medium"
+},
+{
+"effort": "medium",
+"offered": [
+"none"
+],
+"want": "none"
+},
+{
+"effort": "medium",
+"offered": [
+"low",
+"high"
+],
+"want": "high"
+},
+{
+"effort": "high",
+"offered": [],
+"want": "high"
+},
+{
+"effort": "high",
+"offered": [
+"low",
+"high",
+"max"
+],
+"want": "high"
+},
+{
+"effort": "high",
+"offered": [
+"none",
+"high"
+],
+"want": "high"
+},
+{
+"effort": "high",
+"offered": [
+"none",
+"low",
+"medium",
+"high",
+"xhigh"
+],
+"want": "high"
+},
+{
+"effort": "high",
+"offered": [
+"none"
+],
+"want": "none"
+},
+{
+"effort": "high",
+"offered": [
+"low",
+"high"
+],
+"want": "high"
+},
+{
+"effort": "xhigh",
+"offered": [],
+"want": "xhigh"
+},
+{
+"effort": "xhigh",
+"offered": [
+"low",
+"high",
+"max"
+],
+"want": "max"
+},
+{
+"effort": "xhigh",
+"offered": [
+"none",
+"high"
+],
+"want": "high"
+},
+{
+"effort": "xhigh",
+"offered": [
+"none",
+"low",
+"medium",
+"high",
+"xhigh"
+],
+"want": "xhigh"
+},
+{
+"effort": "xhigh",
+"offered": [
+"none"
+],
+"want": "none"
+},
+{
+"effort": "xhigh",
+"offered": [
+"low",
+"high"
+],
+"want": "high"
+},
+{
+"effort": "max",
+"offered": [],
+"want": "max"
+},
+{
+"effort": "max",
+"offered": [
+"low",
+"high",
+"max"
+],
+"want": "max"
+},
+{
+"effort": "max",
+"offered": [
+"none",
+"high"
+],
+"want": "high"
+},
+{
+"effort": "max",
+"offered": [
+"none",
+"low",
+"medium",
+"high",
+"xhigh"
+],
+"want": "xhigh"
+},
+{
+"effort": "max",
+"offered": [
+"none"
+],
+"want": "none"
+},
+{
+"effort": "max",
+"offered": [
+"low",
+"high"
+],
+"want": "high"
+},
+{
+"effort": "odd",
+"offered": [],
+"want": "odd"
+},
+{
+"effort": "odd",
+"offered": [
+"low",
+"high",
+"max"
+],
+"want": "high"
+},
+{
+"effort": "odd",
+"offered": [
+"none",
+"high"
+],
+"want": "high"
+},
+{
+"effort": "odd",
+"offered": [
+"none",
+"low",
+"medium",
+"high",
+"xhigh"
+],
+"want": "high"
+},
+{
+"effort": "odd",
+"offered": [
+"none"
+],
+"want": "none"
+},
+{
+"effort": "odd",
+"offered": [
+"low",
+"high"
+],
+"want": "high"
+},
+{
+"effort": null,
+"offered": [],
+"want": null
+},
+{
+"effort": null,
+"offered": [
+"low",
+"high",
+"max"
+],
+"want": "high"
+},
+{
+"effort": null,
+"offered": [
+"none",
+"high"
+],
+"want": "high"
+},
+{
+"effort": null,
+"offered": [
+"none",
+"low",
+"medium",
+"high",
+"xhigh"
+],
+"want": "high"
+},
+{
+"effort": null,
+"offered": [
+"none"
+],
+"want": "none"
+},
+{
+"effort": null,
+"offered": [
+"low",
+"high"
+],
+"want": "high"
+}
+],
+"metadata": {
+"gpt-6-astra": {
+"context_window": 272000,
+"max_output_tokens": 128000,
+"input_modalities": [
+"text"
+],
+"reasoning": true
+},
+"claude-opus-5-5": {
+"context_window": 1000000,
+"max_output_tokens": 32000,
+"input_modalities": [
+"text"
+],
+"reasoning": true
+},
+"vendor/kimi-k3": {
+"context_window": 1048576,
+"max_output_tokens": 16000,
+"input_modalities": [
+"text"
+],
+"reasoning": true
+},
+"gw-anthropic-claude-haiku-4-5": {
+"context_window": 200000,
+"max_output_tokens": 64000,
+"input_modalities": [
+"image",
+"text"
+],
+"reasoning": false
+},
+"unknown": {},
+"MiniMax-M3": {
+"context_window": 1000000,
+"max_output_tokens": 524288,
+"input_modalities": [
+"text"
+],
+"reasoning": true
+}
+},
+"front_matter": [
+{
+"text": "---\nname: a\ndescription: 'x: y'\n---\nz: 1",
+"want": {
+"name": "a",
+"description": "x: y"
+}
+},
+{
+"text": "---\r\nname: a\r\ndescription: >\r\n  one\r\n  two\r\n---",
+"want": {
+"name": "a",
+"description": "one two"
+}
+},
+{
+"text": "no",
+"want": {}
+},
+{
+"text": "",
+"want": {}
+},
+{
+"text": "---\n# c: d\n: x\nk\nv: |-\n\tq\n \nw:\n---",
+"want": {
+"v": "q",
+"w": ""
+}
+},
+{
+"text": "---\na: \"b\"\n  more\nb: c",
+"want": {
+"a": "b more",
+"b": "c"
+}
+}
+],
+"clip_title": [
+{
+"text": "short",
+"want": "short"
+},
+{
+"text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+"want": "word word word word word word word word word word word word word word word…"
+},
+{
+"text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"want": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+},
+{
+"text": "中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文",
+"want": "中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中…"
+},
+{
+"text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+"want": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…"
+},
+{
+"text": "one, two; one, two; one, two; one, two; one, two; one, two; one, two; one, two; one, two; one, two; one, two; one, two; ",
+"want": "one, two; one, two; one, two; one, two; one, two; one, two; one, two; one…"
+}
+]
+}

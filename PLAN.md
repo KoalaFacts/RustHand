@@ -134,12 +134,12 @@ about 3 hours.
 **Milestone M1: `rusthand -p "task"` runs a full non-interactive session against a real provider.**
 
 ### Phase 4: CLI and sessions
-- [ ] `session.rs`: session directory, context block, AGENTS.md loading, skills listing
+- [x] `session.rs`: session directory, context block, AGENTS.md loading, skills listing
 - [ ] `main.rs` subcommands: `login`, `logout`, `status`, `models`, `check`, `doctor` (reports bash, terminal and
       path setup on Windows)
-- [ ] `sessions`, `trace`, `export`, `gc`, `stats`, `meter`, `limits`
+- [ ] `sessions`, `trace`, `export` (with a session's automatic title and its Markdown export), `gc`, `stats`, `meter`, `limits`
 - [ ] `snapshots.rs`, `gitflow.rs`, `hooks.rs`, `usercommands.rs`, `connections.rs`
-- [ ] `modelmetadata.rs`, `modelicons.rs`, `suggestions.rs`
+- [ ] `modelicons.rs`, `suggestions.rs`
 
 ### Phase 5: interactive terminal UI
 - [ ] Input layer: line editor, paste, image attachment, slash commands (`inputs.py`)

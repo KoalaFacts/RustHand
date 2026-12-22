@@ -27,9 +27,10 @@ Phase 4: CLI and sessions
 - runtime `shell`, `bash`: finding bash, running commands (commands on Windows unproven, see Open issues)
 - runtime `call`: retries, fallbacks, refusals, accounting
 - runtime `compaction`, `turn`: the whole loop, with a scripted model
+- cli (library `rusthand_app`): settings, services, connections (switching only), modelmetadata, context, session; tests/golden/settings.json comes from upstream
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 4: `session.rs`: session directory, context block, AGENTS.md loading, skills listing
+- Phase 4: `main.rs` subcommands: `login`, `logout`, `status`, `models`, `check`, `doctor` (reports bash, terminal and path setup on Windows)
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -52,6 +53,7 @@ Phase 4: CLI and sessions
 4. For Phase 8: the same Ubuntu release has `libstd-rust-1.97-dev-wasm32`.
 
 ## Conventions
+- Shell (owner, 2026-12-22): bash on every platform, no PowerShell fallback; most people have Git for Windows (D13).
 - The owner's reason for this version (2026-12-22): full cross-platform support. Windows, Linux and macOS are equals; a
   box is not done until its Windows build and tests have been checked (section above).
 - Names: `brand.rs` holds everything that says "freehand" upstream. Data is in `$RUSTHAND_HOME` (`~/.rusthand`).
@@ -63,7 +65,7 @@ Phase 4: CLI and sessions
 
 - `tool_bash` has not run a command on Windows yet. The Windows build, clippy and 118 of 129 tests pass under Wine, but
   11 of 26 tests in `crates/runtime/tests/agent.rs` need a bash and there is none there (hiding bash on Linux fails the
-  same 11). To check on this computer, with Rust and Git for Windows installed: `cargo test -p rusthand-runtime --test agent`.
+  same 11). Tests that call git skip themselves there too. To check on this computer, with Rust and Git for Windows installed: `cargo test -p rusthand-runtime --test agent`.
 
 ## Run log
 - 2026-12-22: restarted from Phase 0 on a new computer; the previous computer's copy is retired. Plan and skeleton
@@ -84,3 +86,4 @@ Phase 4: CLI and sessions
 - 2026-12-22: `tool_bash`: locating: done.
 - 2026-12-22: `call_model`: done.
 - 2026-12-22: `compaction.rs` and: done.
+- 2026-12-22: `session.rs`: done.

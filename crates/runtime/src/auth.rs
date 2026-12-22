@@ -85,9 +85,9 @@ fn not_signed_in() -> AuthError {
     AuthError::NeedLogin(format!("not signed in with ChatGPT; run `{} login`", brand::COMMAND))
 }
 
-/// Why a small JSON request to a sign-in service failed.
+/// Why a small JSON request failed.
 #[derive(Debug)]
-pub(crate) enum FormError {
+pub enum FormError {
     Status(u16, String),
     Net(NetError),
     Unreadable(String),
@@ -95,7 +95,7 @@ pub(crate) enum FormError {
 
 impl FormError {
     /// In a few words, for a message in brackets.
-    pub(crate) fn reason(&self) -> String {
+    pub fn reason(&self) -> String {
         match self {
             FormError::Status(status, body) => {
                 format!("HTTP {status}, {}", error_code(body).as_deref().unwrap_or("no error code"))
@@ -126,7 +126,8 @@ pub(crate) fn post_form(url: &str, fields: &[(&str, &str)]) -> Result<Value, For
     answer(http::send(Request { url, headers, body: Some(body.as_bytes()), timeout: TIMEOUT, abort: None }))
 }
 
-pub(crate) fn get_json(url: &str, headers: Vec<(String, String)>, timeout: Duration) -> Result<Value, FormError> {
+/// The JSON at `url`.
+pub fn get_json(url: &str, headers: Vec<(String, String)>, timeout: Duration) -> Result<Value, FormError> {
     let accept = ("Accept".to_string(), "application/json".to_string());
     answer(http::get(url, [vec![accept], headers].concat(), timeout))
 }
