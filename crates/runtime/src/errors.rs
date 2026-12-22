@@ -2,11 +2,9 @@
 
 use crate::pyjson;
 use crate::util::{clip, random_between};
-use regex::Regex;
 use serde_json::Value;
 use std::fmt;
 use std::io;
-use std::sync::LazyLock;
 
 pub const RETRY_DELAY_S: f64 = 0.2;
 pub const CONNECTION_RETRY_DELAY_S: f64 = 5.0;
@@ -42,9 +40,11 @@ pub fn non_retryable(code: Option<&str>) -> bool {
 
 macro_rules! pattern {
     ($name:ident, $re:expr) => {
-        static $name: LazyLock<Regex> = LazyLock::new(|| Regex::new($re).expect("a valid pattern"));
+        static $name: std::sync::LazyLock<regex::Regex> =
+            std::sync::LazyLock::new(|| regex::Regex::new($re).expect("a valid pattern"));
     };
 }
+pub(crate) use pattern;
 
 // The APIs' answers to a tool call without a result (Messages, Responses, Chat Completions).
 pattern!(
@@ -198,9 +198,19 @@ impl From<io::Error> for NetError {
                 let inner = e.into_inner().and_then(|inner| inner.downcast::<ureq::Error>().ok());
                 return inner.map_or(NetError::new(NetKind::Protocol, ""), |e| (*e).into());
             }
+            _ if is_lookup_failure(&e) => NetKind::Dns,
             _ => NetKind::Local,
         };
         NetError::new(kind, e.to_string())
+    }
+}
+
+/// Whether a host name could not be found. The standard library has no error kind for it: Unix systems are told by
+/// its message, Windows by the codes of its name service (WSAHOST_NOT_FOUND to WSANO_DATA).
+fn is_lookup_failure(e: &io::Error) -> bool {
+    match e.raw_os_error() {
+        Some(code) if cfg!(windows) => (11001..=11004).contains(&code),
+        _ => e.to_string().starts_with("failed to lookup address information"),
     }
 }
 
@@ -585,6 +595,8 @@ mod tests {
         let timeout = from(io::ErrorKind::TimedOut);
         assert!(!timeout.connection_failure() && timeout.network_error());
         assert!(!from(io::ErrorKind::PermissionDenied).network_error());
+        let lookup = std::net::ToSocketAddrs::to_socket_addrs(&("no-such-host.invalid", 80)).unwrap_err();
+        assert_eq!(NetError::from(lookup).kind, NetKind::Dns);
         assert_eq!(url_host("https://user:pw@API.example.com:8443/v1?x"), "api.example.com");
         assert_eq!(url_host("nothing"), "");
         let long = ModelError::new(500, "x".repeat(3000)).to_string();

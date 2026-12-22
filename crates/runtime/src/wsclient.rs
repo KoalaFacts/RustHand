@@ -5,7 +5,7 @@
 
 use crate::errors::{NetError, NetKind};
 use crate::http::Headers;
-use crate::net::{self, Abort};
+use crate::net::{self, Abort, Socket};
 use crate::pyjson;
 use crate::util::random_bytes;
 use base64::engine::general_purpose::STANDARD;
@@ -15,8 +15,8 @@ use rustls::{ClientConfig, ClientConnection};
 use serde_json::Value;
 use sha1::{Digest, Sha1};
 use std::fmt;
-use std::io::{ErrorKind, Read, Write};
-use std::net::{Shutdown, TcpStream, ToSocketAddrs};
+use std::io::{Read, Write};
+use std::net::ToSocketAddrs;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use ureq::http::Uri;
@@ -90,10 +90,11 @@ impl Default for Options<'_> {
     }
 }
 
-/// A TCP connection with any number of TLS sessions on it (none, one, or two behind an HTTPS proxy), outermost first.
+/// A connection with any number of TLS sessions on it (none, one, or two behind an HTTPS proxy), outermost first.
 /// Bytes are read from the socket without the lock, so a sender never waits for the peer to speak.
 struct Channel {
-    tcp: TcpStream,
+    socket: Socket,
+    limit: Duration,
     tls: Mutex<Vec<ClientConnection>>,
 }
 
@@ -111,7 +112,7 @@ impl Channel {
             }
             match i.checked_sub(1) {
                 Some(outer) => sessions[outer].writer().write_all(&out)?,
-                None => (&self.tcp).write_all(&out)?,
+                None => self.socket.write_all(&out, self.limit)?,
             }
         }
         Ok(())
@@ -120,7 +121,7 @@ impl Channel {
     fn write(&self, sessions: &mut [ClientConnection], data: &[u8]) -> Result<(), WsError> {
         match sessions.last_mut() {
             Some(inner) => inner.writer().write_all(data)?,
-            None => (&self.tcp).write_all(data)?,
+            None => self.socket.write_all(data, self.limit)?,
         }
         self.flush(sessions)
     }
@@ -128,12 +129,7 @@ impl Channel {
     /// Wait for bytes and add their plain text (which may be none yet) to `out`.
     fn read(&self, out: &mut Vec<u8>) -> Result<(), WsError> {
         let mut raw = vec![0; 65536];
-        let n = loop {
-            match (&self.tcp).read(&mut raw) {
-                Err(e) if e.kind() == ErrorKind::Interrupted => {}
-                done => break done?,
-            }
-        };
+        let n = self.socket.read(&mut raw, self.limit)?;
         if n == 0 {
             return Err(WsError::Closed("the connection closed".into()));
         }
@@ -169,12 +165,6 @@ impl Channel {
             self.read(early)?;
         }
     }
-
-    fn set_timeout(&self, limit: Duration) -> Result<(), WsError> {
-        let limit = Some(limit.max(Duration::from_millis(1)));
-        self.tcp.set_read_timeout(limit)?;
-        Ok(self.tcp.set_write_timeout(limit)?)
-    }
 }
 
 fn decrypt(session: &mut ClientConnection, mut raw: &[u8]) -> Result<Vec<u8>, WsError> {
@@ -189,27 +179,13 @@ fn decrypt(session: &mut ClientConnection, mut raw: &[u8]) -> Result<Vec<u8>, Ws
     Ok(plain)
 }
 
-fn tcp_connect(host: &str, port: u16, limit: Duration, abort: Option<&Abort>) -> Result<TcpStream, WsError> {
-    let addresses = (host, port)
-        .to_socket_addrs()
-        .map_err(|e| WsError::Net(NetError::new(NetKind::Dns, format!("{host}: {e}"))))?;
-    let mut last = NetError::new(NetKind::Dns, format!("{host}: no address"));
-    for address in addresses {
-        match TcpStream::connect_timeout(&address, limit) {
-            Ok(tcp) => {
-                let _ = tcp.set_nodelay(true);
-                if let Some(abort) = abort {
-                    let socket = tcp.try_clone()?;
-                    abort.on_abort(move || {
-                        let _ = socket.shutdown(Shutdown::Both);
-                    });
-                }
-                return Ok(tcp);
-            }
-            Err(e) => last = e.into(),
-        }
+fn connect(host: &str, port: u16, limit: Duration, abort: Option<&Abort>) -> Result<Socket, WsError> {
+    let unknown = |why: String| WsError::Net(NetError::new(NetKind::Dns, format!("{host}: {why}")));
+    let addresses: Vec<_> = (host, port).to_socket_addrs().map_err(|e| unknown(e.to_string()))?.collect();
+    if addresses.is_empty() {
+        return Err(unknown("no address".into()));
     }
-    Err(WsError::Net(last))
+    Socket::connect(&addresses, limit, abort).map_err(WsError::Net)
 }
 
 /// Ask an HTTP proxy for a tunnel to `authority` (`host:port`, an IPv6 address in brackets).
@@ -277,8 +253,8 @@ impl WebSocket {
             Some(p) => (p.host().trim_matches(['[', ']']).to_string(), p.port()),
             None => (host.clone(), port),
         };
-        let channel = Channel { tcp: tcp_connect(&to, to_port, limit, options.abort)?, tls: Mutex::new(Vec::new()) };
-        channel.set_timeout(limit)?;
+        let socket = connect(&to, to_port, limit, options.abort)?;
+        let mut channel = Channel { socket, limit, tls: Mutex::new(Vec::new()) };
         let mut buf = Vec::new();
         if let Some(proxy) = &options.proxy {
             if proxy.protocol() == ProxyProtocol::Https {
@@ -317,7 +293,7 @@ impl WebSocket {
         if headers.get("sec-websocket-accept") != Some(accept_key(&key).as_str()) {
             return Err(WsError::Closed("the server's handshake did not match".into()));
         }
-        channel.set_timeout(options.timeout)?;
+        channel.limit = options.timeout;
         Ok(WebSocket { channel, buf: Mutex::new(buf), closed: Mutex::new(false) })
     }
 
@@ -406,7 +382,7 @@ impl WebSocket {
     /// End the connection; a read waiting in another thread returns.
     pub fn close(&self) {
         *self.closed.lock().unwrap_or_else(|e| e.into_inner()) = true;
-        let _ = self.channel.tcp.shutdown(Shutdown::Both);
+        self.channel.socket.close();
     }
 }
 

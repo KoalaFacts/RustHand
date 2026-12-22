@@ -11,6 +11,7 @@ use rusthand_runtime::http::{self, Request};
 use rusthand_runtime::net::Abort;
 use rusthand_runtime::sse::{iter_sse, read_stream};
 use serde_json::{json, Value};
+use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
@@ -93,9 +94,8 @@ fn an_abort_cuts_a_call_before_and_after_the_answer_starts() {
         let start = Instant::now();
         let request =
             Request { url: &server.url, headers: vec![], body: Some(b"{}"), timeout: LIMIT, abort: Some(&abort) };
-        // a body that ends with its connection cannot be told from one that was cut: the caller checks the abort
-        let _ = http::send(request).and_then(http::Response::bytes);
-        assert!(abort.is_aborted() && start.elapsed() < Duration::from_secs(3));
+        assert!(http::send(request).and_then(http::Response::bytes).is_err()); // never a body that only looks whole
+        assert!(start.elapsed() < Duration::from_secs(3));
     }
     let abort = Abort::default();
     abort.abort();
@@ -141,6 +141,53 @@ fn the_scripted_services_speak_their_protocols() {
     let auth = FakeAuth::new();
     let found = http::get(&(auth.server.url.clone() + "/.well-known/openid-configuration"), vec![], LIMIT).unwrap();
     assert!(found.text().unwrap().contains("/oauth/revoke"));
+}
+
+#[test]
+fn a_proxy_is_asked_for_a_tunnel_and_an_abort_reaches_through_it() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let head = |stream: &mut std::net::TcpStream| {
+        let mut head = Vec::new();
+        while !head.ends_with(b"\r\n\r\n") {
+            let mut byte = [0];
+            stream.read_exact(&mut byte).unwrap();
+            head.push(byte[0]);
+        }
+        String::from_utf8(head).unwrap()
+    };
+    let proxy = std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        for k in 0..2 {
+            let mut stream = listener.accept().unwrap().0;
+            seen.push(head(&mut stream));
+            stream.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n").unwrap();
+            seen.push(head(&mut stream));
+            if k == 0 {
+                stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").unwrap();
+            } else {
+                std::thread::sleep(Duration::from_secs(5));
+            }
+        }
+        seen
+    });
+    let via = || Some(ureq::Proxy::new(&format!("http://user:pw@127.0.0.1:{port}")).unwrap());
+    // the name is for the proxy to find, but `ureq` looks it up as well
+    let request = |abort| Request { url: "http://localhost:7/x", headers: vec![], body: None, timeout: LIMIT, abort };
+    assert_eq!(http::send_via(via(), request(None)).unwrap().text().unwrap(), "ok");
+    let abort = Abort::default();
+    let cut = abort.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        cut.abort();
+    });
+    let start = Instant::now();
+    assert!(http::send_via(via(), request(Some(&abort))).is_err());
+    assert!(start.elapsed() < Duration::from_secs(3));
+    let seen = proxy.join().unwrap();
+    assert!(seen[0].starts_with("CONNECT localhost:7 HTTP/1.1\r\n"), "{}", seen[0]);
+    assert!(seen[0].to_lowercase().contains("proxy-authorization: basic dxnlcjpwdw=="), "{}", seen[0]);
+    assert!(seen[1].starts_with("GET /x HTTP/1.1\r\n"));
 }
 
 #[test]

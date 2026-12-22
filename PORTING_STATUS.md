@@ -44,8 +44,13 @@ Phase 2: auth and providers
 4. For Phase 8: the same Ubuntu release has `libstd-rust-1.97-dev-wasm32`.
 
 ## Conventions
+- The owner's reason for this version (2026-12-22): full cross-platform support. Windows, Linux and macOS are equals; a
+  box is not done until its Windows build and tests have been checked (section above).
 - Names: `brand.rs` holds everything that says "freehand" upstream. Data is in `$RUSTHAND_HOME` (`~/.rusthand`).
   Commands get the session directory as both `RUSTHAND_SESSION` and `FREEHAND_SESSION`.
+- Every network wait goes through `net::Socket`. On Windows, shutting a socket down does not wake a thread that is blocked
+  reading it (Linux and macOS do wake), so a blocking read there could not be cancelled. Never block in a plain
+  `TcpStream` read that a person may want to interrupt.
 - JSON that is sent, stored or hashed goes through `pyjson`, never `serde_json::to_string`.
 
 ## Run log
