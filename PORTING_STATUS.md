@@ -14,13 +14,34 @@ Phase 1: runtime leaves
 - Upstream assets in crates/cli/assets, embedded by assets.rs and checked against upstream by SHA-256
 - runtime: util, pricing, tools, images, brand (names and data directory), pyjson (JSON text exactly as Python writes it: use it for everything sent, stored or hashed)
 - rust-toolchain, rustfmt, clippy, .gitattributes, GitHub Actions workflow (Windows, Linux, macOS)
+- runtime: errors (CallError, ModelError, network sorting, retry-after), shellenv, progress, proc (process trees: Unix sessions, Windows Job Objects)
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 1: `errors.rs`, `images.rs`, `shellenv.rs` (Windows environment as well), `progress.rs`, and `proc.rs` (D14)
+- Phase 1: `sse.rs` and `calltrace.rs`, with tests ported from `test_calltrace.py`
 
 ## Open issues
-- The windows-gnu and wasm32 targets cannot be installed in the VM (static.rust-lang.org is blocked), so Windows code
-  is not compile-checked by the runs. The owner can run `cargo test` natively on Windows.
+- static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
+  checked in the run's cloud container instead (next section). Tests under Wine are close to Windows, not the same: the
+  owner can run `cargo test` natively.
+- D3: `ureq` with `rustls` uses the `ring` crypto provider (Rust, assembly and some C, compiled from source) rather than
+  ureq's default `aws-lc-rs` (a large C library that needs CMake and NASM on Windows). A pure-Rust provider exists
+  (`rustls-rustcrypto`, still a 0.1 pre-release): the owner may prefer it; it is one line in `runtime/src/tls.rs`.
+
+## Windows check without rustup (cloud container, Ubuntu 24.04, Rust 1.97.0)
+1. `apt-get update && apt-get download rust-1.97-src && apt-get install gcc-mingw-w64-x86-64 wine64 wine`; unpack the
+   .deb with `dpkg-deb -x` and copy `usr/src/rustc-1.97.1/library` to `$(rustc --print sysroot)/lib/rustlib/src/rust/`.
+2. Debian drops std's `windows-link` dependency; put it back: in `library/std/Cargo.toml` add
+   `[target.'cfg(any(windows, target_os = "cygwin"))'.dependencies.windows-link]` with `path = "../windows_link"`; in
+   `library/Cargo.lock` add a `windows-link` 0.0.0 package and name it in the dependencies of `std`.
+3. Stage the sources, then with `RUSTC_BOOTSTRAP=1`:
+   `cargo clippy -Zbuild-std=std,panic_abort,test --target x86_64-pc-windows-gnu --workspace --all-targets -- -D warnings`
+   and the same with `cargo test`, with a runner that starts `wine` in a clean environment (`env -i HOME PATH ...`).
+4. For Phase 8: the same Ubuntu release has `libstd-rust-1.97-dev-wasm32`.
+
+## Conventions
+- Names: `brand.rs` holds everything that says "freehand" upstream. Data is in `$RUSTHAND_HOME` (`~/.rusthand`).
+  Commands get the session directory as both `RUSTHAND_SESSION` and `FREEHAND_SESSION`.
+- JSON that is sent, stored or hashed goes through `pyjson`, never `serde_json::to_string`.
 
 ## Run log
 - 2026-12-22: restarted from Phase 0 on a new computer; the previous computer's copy is retired. Plan and skeleton
@@ -28,3 +49,4 @@ Phase 1: runtime leaves
 - 2026-12-22: Copy `prompt.md`: done.
 - 2026-12-22: `util.rs`, `pricing.rs`, `tools.rs`: done.
 - 2026-12-22: Add `rust-toolchain.toml`: done.
+- 2026-12-22: `errors.rs`, `images.rs`, `shellenv.rs`: done.

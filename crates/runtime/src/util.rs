@@ -124,6 +124,47 @@ pub fn truthy(v: &Value) -> bool {
     }
 }
 
+/// `v` as Python's `str()` shows it: a string as it is, the other values in Python's words.
+pub fn py_str(v: &Value) -> String {
+    match v {
+        Value::Null => "None".into(),
+        Value::Bool(true) => "True".into(),
+        Value::Bool(false) => "False".into(),
+        Value::String(s) => s.clone(),
+        other => pyjson::dumps_unicode(other),
+    }
+}
+
+/// Bytes from the system's random source.
+pub fn random_bytes<const N: usize>() -> [u8; N] {
+    let mut out = [0; N];
+    getrandom::fill(&mut out).expect("the system's random source");
+    out
+}
+
+/// A random number in `low..high`.
+pub fn random_between(low: f64, high: f64) -> f64 {
+    low + (high - low) * (u64::from_le_bytes(random_bytes()) as f64 / (u64::MAX as f64 + 1.0))
+}
+
+/// A random (version 4) UUID, as 32 hex digits.
+pub fn uuid4_hex() -> String {
+    let mut b: [u8; 16] = random_bytes();
+    b[6] = b[6] & 0x0f | 0x40;
+    b[8] = b[8] & 0x3f | 0x80;
+    hex(&b)
+}
+
+/// A UUID with its dashes, from its 32 hex digits; `None` when it is not one.
+pub fn uuid_text(id: &str) -> Option<String> {
+    let digits: String = id.trim().chars().filter(|c| *c != '-').collect::<String>().to_lowercase();
+    if digits.len() != 32 || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let parts = [&digits[..8], &digits[8..12], &digits[12..16], &digits[16..20], &digits[20..]];
+    Some(parts.join("-"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,6 +199,11 @@ mod tests {
     fn small_formats() {
         assert_eq!(sha(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         assert_eq!([0, 999, 1000, 1234567, -1234].map(commas), ["0", "999", "1,000", "1,234,567", "-1,234"]);
+        let id = uuid4_hex();
+        assert_eq!((id.len(), &id[12..13]), (32, "4"));
+        assert_eq!(uuid_text(&id).unwrap().replace('-', ""), id);
+        assert_eq!(uuid_text("nope"), None);
+        assert!((0..100).all(|_| (0.9..1.1).contains(&random_between(0.9, 1.1))));
         assert_eq!((clip("héllo", 2), clip("ab", 5)), ("hé", "ab"));
         assert_eq!(with_added_suffix(Path::new("d/meta.json"), ".tmp"), Path::new("d/meta.json.tmp"));
     }
