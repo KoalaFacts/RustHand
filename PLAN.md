@@ -4,8 +4,8 @@ A pure Rust rewrite of [microsoft/FreeHand](https://github.com/microsoft/FreeHan
 model one `bash` tool and control over its own context.
 
 - Upstream pinned at: `5b1136d2f0372bd68d44023bda549e4a83017723` (version 0.1.4, 2026-12-09)
-- Home: a local git repository on the owner's Windows computer, `C:\Users\LeishiLuo\source\repos\RustHand`. Nothing is
-  pushed anywhere until the owner says so.
+- Home: https://github.com/KoalaFacts/RustHand (public). The working copy is a folder on the owner's Windows computer.
+  Work is pushed and merged as it goes (owner, 2026-12-22): see the per-run protocol.
 - Binary: `rusthand`. Licence: MIT, upstream copyright notice kept in `LICENSE`.
 
 ## 1. What upstream is
@@ -231,5 +231,8 @@ about 3 hours.
 4. `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo build`, `cargo test`, plus the Windows clippy check
    when the target is available.
 5. Tick the box, add a dated line to the run log, note anything left unfinished under "Open issues", and commit.
-6. Repeat with the next box until about 2 hours 45 minutes have passed. Never leave the tree red; if a box is too big,
+6. Work on a branch per box, never on `main`: push it, open a pull request, and merge it (squash) only when every CI job
+   has passed, on Windows, Linux and macOS. Fix a red one on the same branch. Then update the local `main` and go on.
+   Nothing is ever force-pushed. The repository is public: no names, paths or other details of the owner's computer.
+7. Repeat with the next box until about 2 hours 45 minutes have passed. Never leave the tree red; if a box is too big,
    split it in this file and finish the first half.
