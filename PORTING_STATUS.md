@@ -36,9 +36,10 @@ Phase 5: interactive terminal UI
 - `modelicons` (checked against upstream for 580 names), `suggestions`. Rebuilding model-icons.json from its sources belongs to xtask (Phase 10)
 - `inputs` (completion, history, images named in a message, `!command`) and `clipboard` (PNG or bitmap on Windows, osascript, wl-paste, xclip). Reading a real clipboard has not been tried on any system; only the bitmap conversion is tested
 - `ui/`: `text` (styled cells), `palette`, `buffer` (the text typed; placeholders stay whole), `vi`, `attachments`, `editor`, `meter` (the context bar and its slam), `slash` (the commands), `area` (the input, menu, shortcuts, footer: keys in, `Act` and rows out, no terminal)
+- `ui/`: `rich` (text by role, wrapped and drawn anew), `syntax`, `markdown`, `phrases`, `log` (what was printed, scrolling, search, selection), `render` (what the agent does; the activity line; replay), `changes` (the /diff view), `keys` (what a Unix terminal sends), `theme` (dark, light, or as the terminal is)
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 5: Renderer: Markdown, diffs, tool output folding, themes (`style.py`, `terminal_theme.py`)
+- Phase 5: REPL loop: steering, queueing, interrupt, resume (`ui.py`)
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -123,3 +124,4 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: `inputs.rs`: done.
 - 2026-12-22: pushed to KoalaFacts/RustHand; from here on every box goes through a pull request.
 - 2026-12-22: Line editor: done.
+- 2026-12-22: Renderer: done.
