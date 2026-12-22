@@ -11,9 +11,10 @@ Phase 0: foundations
 - LICENSE with upstream MIT notice
 - PLAN.md
 - Rust 1.97.0 toolchain for the Linux VM bundled in .toolchain/ (not committed)
+- Upstream assets in crates/cli/assets, embedded by assets.rs and checked against upstream by SHA-256
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 0, box 1: copy prompt.md, model-metadata.json, model-icons.json and licence files into crates/cli/assets/
+- Phase 0: `util.rs`, `pricing.rs`, `tools.rs` with unit tests; `assets` byte-compared against upstream in a test
 
 ## Open issues
 - The windows-gnu and wasm32 targets cannot be installed in the VM (static.rust-lang.org is blocked), so Windows code
@@ -22,3 +23,4 @@ Phase 0: foundations
 ## Run log
 - 2026-12-22: restarted from Phase 0 on a new computer; the previous computer's copy is retired. Plan and skeleton
   rebuilt from the original planning conversation.
+- 2026-12-22: Copy `prompt.md`: done.

@@ -1,0 +1,6 @@
+* text=auto eol=lf
+# Compared byte for byte with upstream: never convert.
+crates/cli/assets/** -text
+*.png binary
+*.ico binary
+*.icns binary
