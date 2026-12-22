@@ -12,6 +12,7 @@ pub mod net;
 pub mod pricing;
 pub mod proc;
 pub mod progress;
+pub mod providers;
 pub mod pyjson;
 pub mod shellenv;
 pub mod sse;

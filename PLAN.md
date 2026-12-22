@@ -120,10 +120,10 @@ about 3 hours.
 ### Phase 2: auth and providers
 - [x] Test harness: fake provider HTTP server (port of `fakes.py`, `fake_providers.py`)
 - [x] `auth.rs`: key storage, `auth.json` format, token refresh (`test_auth.py`)
-- [ ] `providers/responses.rs` (OpenAI Responses API, HTTP and WebSocket)
-- [ ] `providers/chat.rs` (Chat Completions and compatible gateways, reasoning and effort mapping)
-- [ ] `providers/anthropic.rs` (Messages API, streaming, cache points; Bedrock, Vertex, Azure deployments)
-- [ ] `providers/convert.rs`: transcript conversion between the three wire formats, round-trip tests
+- [x] `providers/responses.rs` (OpenAI Responses API, HTTP and WebSocket)
+- [x] `providers/chat.rs` (Chat Completions and compatible gateways, reasoning and effort mapping)
+- [x] `providers/anthropic.rs` (Messages API, streaming, cache points; Bedrock, Vertex, Azure deployments)
+- [x] `providers/convert.rs`: transcript conversion between the three wire formats, round-trip tests
 
 ### Phase 3: agent loop
 - [ ] `Agent` state: config, prompt loading, journal, meta, transcript save and "edited by the model" reload

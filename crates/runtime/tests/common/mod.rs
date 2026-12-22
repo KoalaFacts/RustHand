@@ -3,6 +3,7 @@
 #![allow(dead_code)] // each test binary uses its own part
 
 pub mod auth;
+pub mod host;
 pub mod providers;
 pub mod server;
 pub mod ws;
