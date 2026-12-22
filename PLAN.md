@@ -156,7 +156,7 @@ about 3 hours.
 ### Phase 6: MCP and ACP
 - [x] `mcp.rs`: stdio and HTTP/SSE transports, `mcp list/add/remove/tools/call`, daemon
 - [x] `acp.rs`: ACP v1 agent over stdio
-- [ ] `acp_mcp.rs` bridge
+- [x] `acp_mcp.rs` bridge
 
 ### Phase 7: web interface, server side
 - [ ] `server.rs`: local HTTP server, auth token, static assets, event stream

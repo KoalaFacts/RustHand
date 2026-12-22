@@ -149,7 +149,11 @@ impl Peer {
     }
 
     fn load(&mut self, id: &str, cwd: &Path) -> Value {
-        self.ask("session/load", json!({"sessionId": id, "cwd": cwd, "mcpServers": []}))
+        self.load_with(id, cwd, json!([]))
+    }
+
+    fn load_with(&mut self, id: &str, cwd: &Path, servers: Value) -> Value {
+        self.ask("session/load", json!({"sessionId": id, "cwd": cwd, "mcpServers": servers}))
     }
 
     fn prompt(&mut self, id: &str, text: &str) -> u64 {
@@ -188,6 +192,43 @@ impl Drop for Peer {
         let _ = self.process.kill();
         let _ = self.process.wait();
     }
+}
+
+/// Not a test: an MCP server, this program run again for this function alone. Its one tool says what it was given.
+#[test]
+fn fake_server() {
+    let Ok(label) = std::env::var("FAKE_LABEL") else { return };
+    println!();
+    for line in std::io::stdin().lock().lines() {
+        let m: Value = serde_json::from_str(&line.unwrap()).unwrap();
+        let said = format!("{} | {label}", m["params"]["arguments"]["text"].as_str().unwrap_or_default());
+        let result = match m["method"].as_str().unwrap() {
+            "initialize" => json!({"protocolVersion": "2025-03-26", "capabilities": {}}),
+            "tools/call" => json!({"content": [{"type": "text", "text": said}]}),
+            _ => continue,
+        };
+        println!("{}", json!({"jsonrpc": "2.0", "id": m["id"], "result": result}));
+    }
+    std::process::exit(0);
+}
+
+/// The fake server as a client names it.
+fn server(name: &str, label: &str) -> Value {
+    json!({"name": name, "command": std::env::current_exe().unwrap(), "args": ["--exact", "fake_server", "--nocapture"],
+        "env": [{"name": "FAKE_LABEL", "value": label}]})
+}
+
+/// What the model writes to reach it.
+fn mcp_call(server: &str) -> String {
+    let program = rusthand_runtime::util::shell_path(env!("CARGO_BIN_EXE_rusthand").as_ref());
+    format!(r#"'{program}' mcp call {server} echo '{{"text": "from ACP"}}'"#)
+}
+
+/// What the last command printed, as the model reads it in `body`.
+fn printed(body: &Value) -> String {
+    let items = body["input"].as_array().unwrap().iter().rev();
+    let mut outputs = items.filter(|item| item["type"] == "function_call_output");
+    outputs.next().unwrap()["output"].as_str().unwrap().into()
 }
 
 fn no_bash() -> bool {
@@ -531,4 +572,106 @@ fn a_controller_tells_what_a_turn_does_and_a_retry_starts_the_text_again() {
         ["user", "model_call", "retry", "retry_end", "block_end", "text", "block_end", "block_end", "turn_end", "idle"];
     assert_eq!(kinds, wanted, "{told:?}");
     assert_eq!((&told[8]["status"], &told[5]["delta"]), (&json!("replied"), &json!("replacement")));
+}
+
+#[test]
+fn a_clients_mcp_server_is_reached_from_bash_and_stays_private() {
+    if no_bash() {
+        return;
+    }
+    let p = place();
+    let command = json!({ "command": mcp_call("host") });
+    let srv = FakeResponses::new([vec![call("bash", 1, command)], vec![say("Called host")]]);
+    p.configure(&srv.url);
+    let mut peer = p.ready();
+    // the client's literal ${...} is not filled in from this program's environment
+    let id = peer.new_session(&p.work, json!([server("host", "${ACP_TEST_KEY}")]));
+    assert_eq!(peer.turn(&id, "use host"), "end_turn");
+    let bodies = srv.bodies();
+    let output = printed(&bodies[1]);
+    assert!(output.contains("from ACP | ${ACP_TEST_KEY}"), "{output}");
+    let first = bodies[0]["input"][0]["content"][0]["text"].as_str().unwrap();
+    assert!(first.contains("\n- host\n") && !first.contains("FAKE_LABEL"), "{first}");
+    assert_eq!(bodies[0]["tools"].as_array().unwrap().len(), 1);
+    let dir = p.session(&id);
+    for file in ["config.json", "session.json", ".state/acp-mcp.json"] {
+        assert!(!std::fs::read_to_string(dir.join(file)).unwrap().contains("FAKE_LABEL"), "{file}");
+    }
+    assert!(!p.home.load_settings().contains_key("mcp_servers"));
+    let mcp = |args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rusthand"));
+        command.arg("mcp").args(args).env("RUSTHAND_HOME", &p.home.0).env("RUSTHAND_SESSION", &dir);
+        command.output().unwrap()
+    };
+    assert_eq!(String::from_utf8_lossy(&mcp(&["list"]).stdout).trim(), "host  ACP session server");
+    peer.close();
+    let gone = mcp(&["tools", "host"]);
+    assert!(gone.status.code() == Some(1) && String::from_utf8_lossy(&gone.stderr).contains("reconnect"));
+}
+
+#[test]
+fn a_load_tells_the_model_which_servers_there_are_now() {
+    let p = place();
+    let srv = FakeResponses::new(["First", "Second", "Third"].map(|text| vec![say(text)]));
+    p.configure(&srv.url);
+    let before = std::fs::read(p.home.settings_path()).unwrap();
+    let mut peer = p.ready();
+    let id = peer.new_session(&p.work, json!([server("old", "")]));
+    peer.turn(&id, "one");
+    assert_eq!(peer.load_with(&id, &p.work, json!([server("new", "")]))["result"], json!({}));
+    peer.turn(&id, "two");
+    assert_eq!(peer.load(&id, &p.work)["result"], json!({}));
+    peer.turn(&id, "three");
+    let last = |k: usize| {
+        let body = &srv.bodies()[k]["input"];
+        let asked = body.as_array().unwrap().iter().rev().find(|item| item["role"] == "user").unwrap();
+        asked["content"][0]["text"].as_str().unwrap().to_string()
+    };
+    let (two, three) = (last(1), last(2));
+    assert!(two.contains("\n- new\n") && !two.contains("\n- old\n") && two.ends_with("two"), "{two}");
+    assert!(three.contains("No MCP servers.") && three.ends_with("three"), "{three}");
+    assert_eq!(std::fs::read(p.home.settings_path()).unwrap(), before);
+    peer.close();
+}
+
+#[test]
+fn two_sessions_work_at_once_each_in_its_folder_with_its_server() {
+    if no_bash() {
+        return;
+    }
+    let p = place();
+    let command = mcp_call("host") + "; touch was-here";
+    let together = Arc::new(std::sync::Barrier::new(2));
+    let service = |word: &str| {
+        let (command, together) = (command.clone(), together.clone());
+        let first = Output::Make(Box::new(move |_| {
+            together.wait();
+            vec![call("bash", 1, json!({ "command": command }))]
+        }));
+        FakeResponses::new([first, vec![say(word)].into()])
+    };
+    let services = [service("left finished"), service("right finished")];
+    let mut peer = p.ready();
+    let sessions = ["left", "right"].map(|name| (p.work.join(name), name));
+    let mut waiting = Vec::new();
+    let mut ids = Vec::new();
+    for ((folder, name), srv) in sessions.iter().zip(&services) {
+        std::fs::create_dir(folder).unwrap();
+        p.configure(&srv.url);
+        ids.push(peer.new_session(folder, json!([server("host", name)])));
+    }
+    for id in &ids {
+        waiting.push(peer.prompt(id, "go"));
+    }
+    while !waiting.is_empty() {
+        let answer = peer.until(|m| waiting.iter().any(|id| m["id"] == *id));
+        assert_eq!(answer["result"]["stopReason"], "end_turn", "{answer}");
+        waiting.retain(|id| answer["id"] != *id);
+    }
+    for ((folder, name), srv) in sessions.iter().zip(&services) {
+        let output = printed(&srv.bodies()[1]);
+        assert!(output.contains(&format!("from ACP | {name}")), "{output}");
+        assert!(folder.join("was-here").exists());
+    }
+    peer.close();
 }

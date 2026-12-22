@@ -1,14 +1,16 @@
 //! `rusthand mcp`: the person's servers (list, add, remove), and what the model runs from bash (tools, call).
 
+use crate::acp_mcp;
 use crate::cli::McpAction;
 use crate::commands::Outcome;
 use crate::mcp::{self, indented, result_text, McpError};
 use crate::settings::Home;
-use rusthand_runtime::brand::COMMAND;
+use rusthand_runtime::brand::{COMMAND, SESSION_ENV};
 use rusthand_runtime::pyjson::loads;
 use rusthand_runtime::util::{py_str, truthy};
 use serde_json::{json, Map, Value};
 use std::io::Read;
+use std::path::Path;
 use std::time::Duration;
 
 /// A mistake in what was typed.
@@ -19,13 +21,24 @@ fn mistake(why: &str) -> Outcome {
 
 pub fn run(home: &Home, action: Option<McpAction>) -> Outcome {
     let settings = home.read_settings()?;
-    let known = mcp::servers(&settings);
-    // what a session tells the model: these go together
-    let (name, limit) = match action.unwrap_or(McpAction::List) {
+    let action = action.unwrap_or(McpAction::List);
+    let looks = matches!(action, McpAction::List | McpAction::Tools { .. } | McpAction::Call { .. });
+    // run by a session's model: the servers its ACP client supplies are there too
+    let session = std::env::var_os(SESSION_ENV).filter(|dir| looks && !dir.is_empty());
+    let known = match session.map(|dir| acp_mcp::servers(&settings, Path::new(&dir))) {
+        Some(Err(e)) => {
+            eprintln!("{e}");
+            return Ok(1);
+        }
+        Some(Ok(known)) => known,
+        None => mcp::servers(&settings),
+    };
+    let (name, limit) = match action {
         McpAction::List => {
             for (name, spec) in &known {
                 let kept = if truthy(&spec["persistent"]) { " (persistent)" } else { "" };
-                println!("{name}  {}{kept}", mcp::describe(spec));
+                let about = if truthy(&spec["_acp"]) { "ACP session server".into() } else { mcp::describe(spec) };
+                println!("{name}  {about}{kept}");
             }
             if known.is_empty() {
                 println!(

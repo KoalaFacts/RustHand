@@ -41,9 +41,10 @@ Phase 6: MCP and ACP
 - `ui/screen`: the terminal (raw mode, alternate screen, colours, mouse, keyboard thread, lending it to an editor); tests/terminal.rs runs the program in a pseudo-terminal. `rusthand` alone now starts a session
 - `mcp` (stdio, HTTP and event streams, a server kept running across calls), `mcpcommands` (`rusthand mcp ...`), `/mcp`; the first message names the servers; `proc::spawn_detached`
 - `acp` (`rusthand acp`: JSON-RPC over standard input and output, sessions, prompts, cancel, load with replay) and the first half of `control` (a session driven by a program: `history`, turns, events); `ui/turn` is shared with the terminal
+- `acp_mcp` (the MCP servers an ACP client supplies: checked, reached from bash through the `acp` process, cut by a cancellation, gone with the client). Phase 6 is complete; ACP has only been tried with the test client, not with a real editor
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 6: `acp_mcp.rs` bridge
+- Phase 7: `control.rs`, second half, before `server.rs`, which needs it
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -65,7 +66,8 @@ Phase 6: MCP and ACP
 - On Windows the palette follows the setting and $COLORFGBG only: `crossterm` reads the console there and passes no
   reports on (`ui/theme.rs` follows a Unix terminal's background as it changes).
 - Different from upstream on purpose: the welcome is text only (the drawn f is FreeHand's logo); a persistent
-  MCP server is reached over 127.0.0.1 with a secret kept in the person's folder, not over a Unix socket; the session does not take up a new context window that a refreshed model list gives it; the list of models is
+  MCP server is reached over 127.0.0.1 with a secret kept in the person's folder, not over a Unix socket, and so
+  are an ACP client's servers, which run in the `acp` process itself, not in a worker each; the session does not take up a new context window that a refreshed model list gives it; the list of models is
   fetched when it is first asked for, not at the start.
 
 ## Windows, for real
@@ -142,4 +144,5 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: REPL loop: done (all commands but /mcp, which needs Phase 6).
 - 2026-12-22: Full-screen mode: done; ConPTY not tried on real Windows.
 - 2026-12-22: mcp.rs: done (Linux and, under Wine, Windows; only fake servers).
-- 2026-12-22: acp.rs: done, with the first half of control.rs (box split in PLAN.md). A client's MCP servers wait for the next box.
+- 2026-12-22: acp.rs: done, with the first half of control.rs (box split in PLAN.md). 
+- 2026-12-22: acp_mcp.rs: done (418 tests on Linux; mcp, acp and acp_mcp under Wine too).

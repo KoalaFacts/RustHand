@@ -1,9 +1,11 @@
 //! ACP v1 (Agent Client Protocol): an editor drives sessions with JSON-RPC, one message per line over standard input
 //! and output. The agent's tools and its loop are the same as anywhere else.
 
+use crate::acp_mcp::{self, Broker};
 use crate::commands::Outcome;
-use crate::context::resolve;
+use crate::context::{own_command, resolve};
 use crate::control::{history, ControlError, Controller, IMAGES_MAX, OUTPUT_MAX};
+use crate::mcp;
 use crate::session::New;
 use crate::settings::{Config, Home};
 use base64::engine::general_purpose::STANDARD;
@@ -191,6 +193,8 @@ impl Turn {
 
 struct Conversation {
     ctl: Arc<Controller>,
+    /// The client's MCP servers; none once it is closed.
+    broker: Mutex<Option<Broker>>,
     answers: Arc<Answers>,
     turn: Mutex<Turn>,
     /// Held while a turn is cancelled: its answer waits, so that the client's next prompt is not cut by the rest of the
@@ -201,9 +205,10 @@ struct Conversation {
 }
 
 impl Conversation {
-    fn new(ctl: Arc<Controller>, answers: Arc<Answers>) -> Arc<Conversation> {
+    fn new(ctl: Arc<Controller>, broker: Broker, answers: Arc<Answers>) -> Arc<Conversation> {
         let conversation = Arc::new(Conversation {
             ctl,
+            broker: Mutex::new(Some(broker)),
             answers,
             turn: Mutex::default(),
             cancelling: Mutex::default(),
@@ -346,6 +351,9 @@ impl Conversation {
             turn.cancelled = true;
         }
         self.ctl.interrupt();
+        if let Some(broker) = &*locked(&self.broker) {
+            broker.cancel();
+        }
     }
 
     /// Tell the client what has happened in the session so far.
@@ -378,6 +386,7 @@ impl Conversation {
         let rests = locked(&self.rests.0);
         let waited = self.rests.1.wait_timeout_while(rests, Duration::from_secs(10), |rests| !*rests);
         drop(waited);
+        *locked(&self.broker) = None;
         self.ctl.close();
     }
 }
@@ -468,7 +477,7 @@ impl Server {
         self.initialized = true;
         Ok(json!({"protocolVersion": 1, "agentInfo": {"name": COMMAND, "version": VERSION},
             "agentCapabilities": {"loadSession": true, "promptCapabilities": {"image": true, "embeddedContext": true},
-                "mcpCapabilities": {"http": false, "sse": false}}, "authMethods": []}))
+                "mcpCapabilities": {"http": true, "sse": false}}, "authMethods": []}))
     }
 
     fn open(&mut self, params: &Value, load: bool) -> Result<Value> {
@@ -481,9 +490,8 @@ impl Server {
             return refuse(PARAMS, "cwd must be an existing absolute directory.");
         }
         let cwd = resolve(&cwd);
-        if params["mcpServers"].as_array().is_none_or(|servers| !servers.is_empty()) {
-            return refuse(PARAMS, "Invalid session or MCP configuration.");
-        }
+        let wrong = |_: String| RpcError(PARAMS, "Invalid session or MCP configuration.".into());
+        let specs = acp_mcp::validate(&params["mcpServers"], &cwd, &self.home).map_err(wrong)?;
         let dir = match load {
             true => self.saved(string(params, "sessionId")?, &cwd)?,
             false => {
@@ -492,12 +500,26 @@ impl Server {
                 self.home.create(new).map_err(unsaid)?
             }
         };
-        let ctl = Controller::open(&self.home, &dir, &cwd, None).map_err(unsaid)?;
+        let broker = Broker::open(&dir, specs).map_err(|why| RpcError::from(ControlError(why)))?;
+        let known = acp_mcp::servers(&self.home.load_settings(), &dir).map_err(unsaid)?;
+        let known = known.into_iter().filter(|(_, spec)| !truthy(&spec["_acp_removed"]));
+        let names: Vec<String> = known.map(|(name, _)| name).collect();
+        let ctl = Controller::open(&self.home, &dir, &cwd, Some(names.clone())).map_err(unsaid)?;
         if ctl.locked_elsewhere() {
             return refuse(UNAVAILABLE, "Session is running in another RustHand process.");
         }
+        if load && !ctl.fresh() {
+            let list = match names.is_empty() {
+                true => "No MCP servers.".into(),
+                false => mcp::note(&names, &format!("{} mcp", own_command())),
+            };
+            ctl.say_first(format!(
+                "<context>\nMCP connections have been refreshed for this session. The current server list replaces the \
+                 earlier list.\n{list}\n</context>"
+            ));
+        }
         let id = ctl.id();
-        let conversation = Conversation::new(ctl, self.answers.clone());
+        let conversation = Conversation::new(ctl, broker, self.answers.clone());
         if load {
             conversation.replay();
         }

@@ -2,6 +2,7 @@
 //! A pure Rust port of microsoft/FreeHand's `src/freehand/`. See PLAN.md.
 
 pub mod acp;
+pub mod acp_mcp;
 pub mod assets;
 pub mod check;
 pub mod cli;

@@ -18,11 +18,13 @@
 //! This client asks for tools and nothing else: a server's own requests (sampling, roots, elicitation) are answered
 //! "not supported".
 
+use crate::acp_mcp::Relayed;
 use crate::settings::{Config, Home};
 use base64::Engine;
 use regex::Regex;
 use rusthand_runtime::brand::{self, COMMAND, VERSION};
 use rusthand_runtime::http::{self, Request};
+use rusthand_runtime::net::Abort;
 use rusthand_runtime::proc::{return_code, spawn_detached, Tree};
 use rusthand_runtime::pyjson::{dumps, dumps_unicode, dumps_with, loads, Style};
 use rusthand_runtime::shell::find_program;
@@ -206,12 +208,13 @@ struct Remote {
     version: Option<String>,
     inbox: VecDeque<Value>,
     limit: Duration,
+    abort: Abort,
 }
 
 impl Remote {
-    fn new(spec: &Value, limit: Duration) -> Remote {
+    fn new(spec: &Value, limit: Duration, abort: Abort) -> Remote {
         let (url, headers) = (py_str(&spec["url"]), expanded(spec, "headers"));
-        Remote { url, headers, session: None, version: None, inbox: VecDeque::new(), limit }
+        Remote { url, headers, session: None, version: None, inbox: VecDeque::new(), limit, abort }
     }
 
     fn send(&mut self, message: &Value) -> Result<()> {
@@ -225,8 +228,13 @@ impl Remote {
         headers.retain(|(name, _)| !self.headers.iter().any(|(own, _)| own.eq_ignore_ascii_case(name)));
         headers.extend(self.headers.iter().cloned());
         let body = dumps(message);
-        let request =
-            Request { url: &self.url, headers, body: Some(body.as_bytes()), timeout: self.limit, abort: None };
+        let request = Request {
+            url: &self.url,
+            headers,
+            body: Some(body.as_bytes()),
+            timeout: self.limit,
+            abort: Some(&self.abort),
+        };
         let unreachable = |e: &dyn fmt::Display| McpError(format!("could not reach {} ({e})", self.url));
         let response = http::send(request).map_err(|e| unreachable(&e))?;
         if !response.ok() {
@@ -300,7 +308,12 @@ pub struct Client {
 
 impl Client {
     pub fn connect(spec: &Value, limit: Duration) -> Result<Client> {
-        let mut client = Client::unmet(spec, limit)?;
+        Client::connect_with(spec, limit, &Abort::default())
+    }
+
+    /// `abort` cuts the connection, or kills the server with everything it started, at any time.
+    pub fn connect_with(spec: &Value, limit: Duration, abort: &Abort) -> Result<Client> {
+        let mut client = Client::unmet(spec, limit, abort)?;
         let hello = client.request(
             "initialize",
             json!({"protocolVersion": PROTOCOL, "capabilities": {},
@@ -313,12 +326,25 @@ impl Client {
         Ok(client)
     }
 
-    fn unmet(spec: &Value, limit: Duration) -> Result<Client> {
+    fn unmet(spec: &Value, limit: Duration, abort: &Abort) -> Result<Client> {
         let transport = match truthy(&spec["url"]) {
-            true => Transport::Http(Remote::new(spec, limit)),
-            false => Transport::Process(Box::new(Process::start(spec)?)),
+            true => Transport::Http(Remote::new(spec, limit, abort.clone())),
+            false => {
+                let process = Process::start(spec)?;
+                let killer = process.tree.killer();
+                abort.on_abort(move || killer.kill());
+                Transport::Process(Box::new(process))
+            }
         };
         Ok(Client { transport, limit, sent: 0 })
+    }
+
+    /// How long the next answers may take.
+    pub fn wait_at_most(&mut self, limit: Duration) {
+        self.limit = limit;
+        if let Transport::Http(remote) = &mut self.transport {
+            remote.limit = limit;
+        }
     }
 
     /// The server's process has ended.
@@ -414,7 +440,7 @@ fn kept_path(home: &Home, name: &str, spec: &Value) -> PathBuf {
 }
 
 /// Ask a kept server for something: one line of JSON each way.
-fn ask_kept(path: &Path, mut question: Value, limit: Duration) -> Result<Value> {
+pub(crate) fn ask_kept(path: &Path, mut question: Value, limit: Duration) -> Result<Value> {
     let gone = |e: &dyn fmt::Display| McpError(format!("the kept server does not answer ({e})"));
     let at = read_json(path).map_err(|e| gone(&e))?.unwrap_or_default();
     let port = at["port"].as_u64().and_then(|port| u16::try_from(port).ok()).ok_or_else(|| gone(&"no address"))?;
@@ -550,6 +576,9 @@ pub fn stop_kept(home: &Home, name: &str, spec: &Value) {
 }
 
 pub fn open(home: &Home, name: &str, spec: &Value, limit: Duration) -> Result<Box<dyn Tools>> {
+    if truthy(&spec["_acp"]) {
+        return Ok(Box::new(Relayed::new(name, spec, limit)));
+    }
     Ok(match truthy(&spec["persistent"]) && !truthy(&spec["url"]) {
         true => Box::new(Kept::reach(home, name, spec, limit)?),
         false => Box::new(Client::connect(spec, limit)?),
