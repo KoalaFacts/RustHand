@@ -4,6 +4,7 @@
 pub mod assets;
 pub mod check;
 pub mod cli;
+pub mod clipboard;
 pub mod commands;
 pub mod connections;
 pub mod context;
@@ -12,6 +13,7 @@ pub mod gitflow;
 pub mod gitrun;
 pub mod headless;
 pub mod hooks;
+pub mod inputs;
 pub mod limits;
 pub mod manage;
 pub mod modelicons;

@@ -144,7 +144,8 @@ about 3 hours.
 - [x] `modelicons.rs`, `suggestions.rs`
 
 ### Phase 5: interactive terminal UI
-- [ ] Input layer: line editor, paste, image attachment, slash commands (`inputs.py`)
+- [x] `inputs.rs`: `@file` and command completion, history, images named in a message or on the clipboard, `!command`
+- [ ] Line editor: keys, paste, attached images, the completion menu (`tui.InputArea`, `ui.py`)
 - [ ] Renderer: the context bar and its animation (`meter.py`), Markdown, diffs, tool output folding, themes (`style.py`, `terminal_theme.py`)
 - [ ] REPL loop: steering, queueing, interrupt, resume (`ui.py`; split as needed)
 - [ ] Full-screen mode (`tui.py`), tested with a pseudo-terminal driver (port of `pty_driver.py`; ConPTY on Windows

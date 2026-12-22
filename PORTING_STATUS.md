@@ -33,10 +33,11 @@ Phase 5: interactive terminal UI
 - `sessions`, `trace`, `stats`, `gc`; export (timeline, Markdown, HTML), automatic titles, `limits` (used by the web interface later); compared with upstream in tests/golden/export.json
 - `snapshots`, `gitrun`: checkpoints, undo, rewind around the person's own edits; files come back byte for byte whatever autocrlf or .gitattributes say; git never writes to the project (GIT_OPTIONAL_LOCKS=0)
 - `gitflow` (commit, push, pull request page, worktrees, merge back), `connections` (add, edit, remove, models, picker)
-- `modelicons` (checked against upstream for 580 names), `suggestions`. Rebuilding model-icons.json from its sources belongs to xtask (Phase 7)
+- `modelicons` (checked against upstream for 580 names), `suggestions`. Rebuilding model-icons.json from its sources belongs to xtask (Phase 10)
+- `inputs` (completion, history, images named in a message, `!command`) and `clipboard` (PNG or bitmap on Windows, osascript, wl-paste, xclip). Reading a real clipboard has not been tried on any system; only the bitmap conversion is tested
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 5: Input layer: line editor, paste, image attachment, slash commands (`inputs.py`)
+- Phase 5: Line editor: keys, paste, attached images, the completion menu (`tui.InputArea`, `ui.py`)
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -110,3 +111,4 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: `snapshots.rs`: done.
 - 2026-12-22: `gitflow.rs`: done.
 - 2026-12-22: `modelicons.rs`: done.
+- 2026-12-22: `inputs.rs`: done.
