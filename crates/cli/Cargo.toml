@@ -10,4 +10,5 @@ name = "rusthand"
 path = "src/main.rs"
 
 [dependencies]
-rusthand-runtime = { path = "../runtime" }
+rusthand-runtime.workspace = true
+serde_json.workspace = true

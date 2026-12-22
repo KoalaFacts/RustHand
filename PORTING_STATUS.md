@@ -12,9 +12,10 @@ Phase 0: foundations
 - PLAN.md
 - Rust 1.97.0 toolchain for the Linux VM bundled in .toolchain/ (not committed)
 - Upstream assets in crates/cli/assets, embedded by assets.rs and checked against upstream by SHA-256
+- runtime: util, pricing, tools, images, brand (names and data directory), pyjson (JSON text exactly as Python writes it: use it for everything sent, stored or hashed)
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 0: `util.rs`, `pricing.rs`, `tools.rs` with unit tests; `assets` byte-compared against upstream in a test
+- Phase 0: Add `rust-toolchain.toml` (with targets `x86_64-pc-windows-gnu`, `x86_64-pc-windows-msvc`), `rustfmt.toml` (120 columns), clippy config, `.gitattributes` (LF in the repo), and a GitHub Actions workflow with a Windows, Linux and macOS matrix, ready for when the repository is pushed
 
 ## Open issues
 - The windows-gnu and wasm32 targets cannot be installed in the VM (static.rust-lang.org is blocked), so Windows code
@@ -24,3 +25,4 @@ Phase 0: foundations
 - 2026-12-22: restarted from Phase 0 on a new computer; the previous computer's copy is retired. Plan and skeleton
   rebuilt from the original planning conversation.
 - 2026-12-22: Copy `prompt.md`: done.
+- 2026-12-22: `util.rs`, `pricing.rs`, `tools.rs`: done.
