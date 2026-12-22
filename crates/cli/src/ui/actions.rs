@@ -789,7 +789,7 @@ fn effort_label(effort: &str, offered: &[String]) -> String {
     }
 }
 
-fn efforts_text(offered: &[String]) -> String {
+pub(crate) fn efforts_text(offered: &[String]) -> String {
     let names: Vec<String> = offered.iter().map(|e| effort_label(e, offered)).collect();
     match names.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),

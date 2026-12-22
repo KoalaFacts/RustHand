@@ -25,7 +25,7 @@ fn listing<'a>(paths: impl ExactSizeIterator<Item = &'a str>) -> String {
     format!("{}{more}", shown.join(", "))
 }
 
-fn paths(changes: &[Change]) -> String {
+pub(crate) fn paths(changes: &[Change]) -> String {
     listing(changes.iter().map(|(_, path)| path.as_str()))
 }
 
@@ -41,7 +41,7 @@ fn user_text(item: &Value) -> String {
 
 /// Where the transcript goes back to: before the message's item. `None` when the message is no longer in it (a context
 /// edit took it out). `nth`: which of several messages with the same words.
-fn cut_point(items: &[Value], record: Option<&Value>, text: &str, nth: usize) -> Option<usize> {
+pub(crate) fn cut_point(items: &[Value], record: Option<&Value>, text: &str, nth: usize) -> Option<usize> {
     let snippet = clip(text.trim(), 200);
     if snippet.is_empty() {
         return None;

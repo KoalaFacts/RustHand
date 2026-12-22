@@ -1,10 +1,10 @@
 //! The interactive terminal: the input at the bottom, and what scrolls above it.
 
-mod actions;
+pub(crate) mod actions;
 pub mod area;
 pub mod ask;
 pub mod attachments;
-mod back;
+pub(crate) mod back;
 pub mod buffer;
 pub mod changes;
 pub mod editor;

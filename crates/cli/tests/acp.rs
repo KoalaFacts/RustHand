@@ -7,7 +7,7 @@ use common::providers::{stream_events, FakeResponses, Output};
 use common::server::Server;
 use common::{call, say};
 use rusthand_app::context::resolve;
-use rusthand_app::control::{history, Controller};
+use rusthand_app::control::{history, Controller, Mode, Sent};
 use rusthand_app::settings::Home;
 use rusthand_runtime::shell::find_bash;
 use rusthand_runtime::util::{read_json, FileLock};
@@ -561,9 +561,8 @@ fn a_controller_tells_what_a_turn_does_and_a_retry_starts_the_text_again() {
             let _ = sender.lock().unwrap().send(());
         }
     }));
-    assert!(ctl.fresh() && ctl.send(" ", Vec::new()).is_err());
-    ctl.send("hello", Vec::new()).unwrap();
-    assert!(ctl.send("again", Vec::new()).is_err());
+    assert!(ctl.fresh() && ctl.send(" ", Vec::new(), Mode::Steer).is_err());
+    assert_eq!(ctl.send("hello", Vec::new(), Mode::Steer), Ok(Sent::Started));
     idle.recv_timeout(Duration::from_secs(30)).unwrap();
     assert!(!ctl.fresh() && !ctl.busy());
     let told = told.lock().unwrap();

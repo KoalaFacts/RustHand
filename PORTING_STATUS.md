@@ -42,9 +42,10 @@ Phase 6: MCP and ACP
 - `mcp` (stdio, HTTP and event streams, a server kept running across calls), `mcpcommands` (`rusthand mcp ...`), `/mcp`; the first message names the servers; `proc::spawn_detached`
 - `acp` (`rusthand acp`: JSON-RPC over standard input and output, sessions, prompts, cancel, load with replay) and the first half of `control` (a session driven by a program: `history`, turns, events); `ui/turn` is shared with the terminal
 - `acp_mcp` (the MCP servers an ACP client supplies: checked, reached from bash through the `acp` process, cut by a cancellation, gone with the client). Phase 6 is complete; ACP has only been tried with the test client, not with a real editor
+- `control`, two of three parts: messages that wait, settings, stopping, `!command`; `control/files`: undo, rewind, branch; tests/control.rs
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 7: `control.rs`, second half, before `server.rs`, which needs it
+- Phase 7: `control.rs`, third part
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -146,3 +147,4 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: mcp.rs: done (Linux and, under Wine, Windows; only fake servers).
 - 2026-12-22: acp.rs: done, with the first half of control.rs (box split in PLAN.md). 
 - 2026-12-22: acp_mcp.rs: done (418 tests on Linux; mcp, acp and acp_mcp under Wine too).
+- 2026-12-22: control.rs, second part: done (427 tests on Linux; lib, acp, control and repl under Wine too).

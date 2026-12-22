@@ -5,16 +5,24 @@
 //! happens as plain JSON events to whoever listens. What has happened before is read back from the journal with
 //! [`history`], in the same shapes.
 
+pub mod files;
+mod settings;
+
 use crate::export::{self, bash_output, compaction_note, edit_note, journal, stored_images, timeline, viewed_note};
 use crate::hooks;
-use crate::settings::Home;
+use crate::inputs::{run_shell, Output};
+use crate::settings::{Config, Home};
 use crate::snapshots::{Diff, Snapshots};
 use crate::titles;
 use crate::ui::render::bash_parts;
 use crate::ui::turn::{self, Ended, Job, Outcome};
-use rusthand_runtime::agent::Agent;
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use rusthand_runtime::agent::{Agent, Gate};
 use rusthand_runtime::control::Control;
-use rusthand_runtime::util::{commas, py_str, truthy, FileLock};
+use rusthand_runtime::images::image_part;
+use rusthand_runtime::proc::Killer;
+use rusthand_runtime::util::{commas, py_str, truthy, uuid4_hex, FileLock};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -42,6 +50,16 @@ impl fmt::Display for ControlError {
 }
 
 impl std::error::Error for ControlError {}
+
+fn refused<T>(why: &str) -> Result<T, ControlError> {
+    Err(ControlError(why.into()))
+}
+
+const WAITS: &str = "This waits until the model is done.";
+
+fn is_fine(status: &str) -> bool {
+    matches!(status, "replied" | "done")
+}
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -145,11 +163,47 @@ fn past_tool(name: &str, entry: &Value) -> Value {
     event
 }
 
+/// An image and what it is called.
+pub type Picture = (String, Vec<u8>);
+
+/// What becomes of a message that is sent while a turn runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Mode {
+    /// The model reads it at its next step.
+    Steer,
+    /// It starts a turn of its own afterwards.
+    Queue,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sent {
+    Started,
+    Queued,
+}
+
+/// A message that waits.
+struct Waiting {
+    id: String,
+    text: String,
+    mode: Mode,
+    images: Vec<Picture>,
+}
+
+impl Waiting {
+    fn shown(&self) -> Value {
+        let mode = if self.mode == Mode::Steer { "steer" } else { "queue" };
+        let names: Vec<&String> = self.images.iter().map(|(name, _)| name).collect();
+        json!({"id": self.id, "text": self.text, "mode": mode, "images": names})
+    }
+}
+
 pub type Listener = Arc<dyn Fn(&Value) + Send + Sync>;
 
 /// What listeners get, and what has to be known to tell them.
 struct Events {
     listeners: Mutex<Vec<Listener>>,
+    dir: PathBuf,
+    waiting: Mutex<Vec<Waiting>>,
     /// What the model has said of the reply being streamed.
     said: Arc<Mutex<String>>,
     retrying: AtomicBool,
@@ -215,6 +269,16 @@ impl Events {
                 self.emit(&json!({"type": "compaction", "note": compaction_note(data)}));
             }
             "transcript_edit" => self.emit(&edit_event(data, data["when"] == "between turns")),
+            "delivered" => {
+                let text = data["text"].as_str().unwrap_or_default();
+                let entry = self.forget(text, Mode::Steer);
+                let images = entry.iter().flat_map(|entry| &entry.images);
+                let stored = images.filter_map(|(_, data)| export::store_image(&self.dir, data).ok());
+                let names: Vec<String> =
+                    stored.filter_map(|path| Some(path.file_name()?.to_string_lossy().into_owned())).collect();
+                self.emit(&json!({"type": "user", "text": text, "queued": true, "queue_id": entry.map(|e| e.id),
+                    "images": names.len(), "pictures": names}));
+            }
             "retry" | "transport_fallback" => {
                 locked(&self.said).clear(); // the call streams the whole reply again
                 self.retrying.store(kind == "retry", Ordering::Relaxed);
@@ -222,6 +286,13 @@ impl Events {
             }
             _ => {}
         }
+    }
+
+    /// Take the first waiting message with these words and this mode off the list.
+    fn forget(&self, text: &str, mode: Mode) -> Option<Waiting> {
+        let mut waiting = locked(&self.waiting);
+        let at = waiting.iter().position(|entry| entry.text == text && entry.mode == mode)?;
+        Some(waiting.remove(at))
     }
 
     fn stop_tail(&self) {
@@ -293,6 +364,20 @@ struct State {
     /// Goes before the next message.
     before_next: Option<String>,
     titled: bool,
+    /// The configuration, for when the agent is away.
+    cfg: Config,
+    /// Settings chosen while the model works, which take effect once it is done.
+    pending: Config,
+    /// The checkpoint of the last turn: whether it is made.
+    checkpoint: Option<Gate>,
+}
+
+/// The person's own command that runs.
+#[derive(Default)]
+struct Shell {
+    running: bool,
+    stopped: bool,
+    killer: Option<Killer>,
 }
 
 pub struct Controller {
@@ -307,6 +392,7 @@ pub struct Controller {
     servers: Option<Vec<String>>,
     trusted: bool,
     state: Mutex<State>,
+    shell: Mutex<Shell>,
 }
 
 impl Controller {
@@ -324,6 +410,8 @@ impl Controller {
         let resumed = agent.start()?;
         let events = Arc::new(Events {
             listeners: Mutex::default(),
+            dir: dir.into(),
+            waiting: Mutex::default(),
             said: Arc::default(),
             retrying: AtomicBool::new(false),
             out_dir: agent.out_dir.clone(),
@@ -347,8 +435,12 @@ impl Controller {
                 fresh: !resumed || agent.items.is_empty(),
                 before_next: None,
                 titled: false,
+                cfg: agent.cfg.as_object().cloned().unwrap_or_default(),
+                pending: Config::new(),
+                checkpoint: None,
                 agent: Some(agent),
             }),
+            shell: Mutex::default(),
         }))
     }
 
@@ -388,15 +480,41 @@ impl Controller {
 
     /// What is missing to sign this session's requests with.
     pub fn credentials_problem(&self) -> Option<String> {
-        let state = locked(&self.state);
-        self.home.credentials_problem(state.agent.as_ref()?.cfg.as_object()?)
+        self.home.credentials_problem(&locked(&self.state).cfg)
     }
 
-    /// Start a turn.
-    pub fn send(self: &Arc<Self>, text: &str, images: Vec<Vec<u8>>) -> Result<(), ControlError> {
-        let refused = |why: &str| Err(ControlError(why.into()));
-        if text.trim().is_empty() && images.is_empty() {
-            return refused("The message is empty.");
+    /// The messages that wait, oldest first.
+    pub fn waiting(&self) -> Vec<Value> {
+        locked(&self.events.waiting).iter().map(Waiting::shown).collect()
+    }
+
+    /// The messages the person sent as turns (not the ones delivered during one), oldest first.
+    fn asked(&self) -> Vec<Value> {
+        let mut entries = timeline(&self.dir);
+        entries.retain(|entry| entry["kind"] == "user" && !truthy(&entry["queued"]));
+        entries
+    }
+
+    /// Start a turn, or let the message wait for the one that runs.
+    pub fn send(self: &Arc<Self>, text: &str, images: Vec<Picture>, mode: Mode) -> Result<Sent, ControlError> {
+        let text = match (text.trim(), images.is_empty()) {
+            ("", true) => return refused("The message is empty."),
+            ("", false) => "(see the image)",
+            (text, _) => text,
+        };
+        {
+            let state = locked(&self.state);
+            if state.agent.is_none() {
+                let parts = images.iter().filter_map(|(_, data)| image_part(data)).collect();
+                let entry = Waiting { id: uuid4_hex(), text: text.into(), mode, images };
+                locked(&self.events.waiting).push(entry);
+                if mode == Mode::Steer {
+                    self.control.queue_message(text, parts);
+                }
+                drop(state);
+                self.events.emit(&json!({"type": "queue_changed", "queued_messages": self.waiting()}));
+                return Ok(Sent::Queued);
+            }
         }
         if self.locked_elsewhere() {
             return refused(
@@ -407,15 +525,37 @@ impl Controller {
         if let Some(problem) = self.credentials_problem() {
             return Err(ControlError(problem));
         }
-        self.begin(text, images)
+        self.begin(text, images).map(|()| Sent::Started)
     }
 
-    fn begin(self: &Arc<Self>, text: &str, images: Vec<Vec<u8>>) -> Result<(), ControlError> {
-        let text = if text.trim().is_empty() { "(see the image)" } else { text.trim() };
+    /// Take back a message that waits.
+    pub fn unqueue(&self, id: &str) -> Result<String, ControlError> {
+        let text = {
+            let mut waiting = locked(&self.events.waiting);
+            let Some(at) = waiting.iter().position(|entry| entry.id == id) else {
+                return refused("The model has read it already.");
+            };
+            if waiting[at].mode == Mode::Steer {
+                // the agent knows a message by its words
+                let same = |entry: &Waiting| entry.mode == Mode::Steer && entry.text == waiting[at].text;
+                if waiting[at + 1..].iter().any(same) {
+                    return refused("Take back the newest matching message first.");
+                }
+                if !self.control.unqueue(&waiting[at].text) {
+                    return refused("The model has read it already.");
+                }
+            }
+            waiting.remove(at).text
+        };
+        self.events.emit(&json!({"type": "unqueued", "text": text, "queue_id": id}));
+        Ok(text)
+    }
+
+    fn begin(self: &Arc<Self>, text: &str, images: Vec<Picture>) -> Result<(), ControlError> {
         let (agent, context) = {
             let mut state = locked(&self.state);
             let Some(agent) = state.agent.take() else {
-                return Err(ControlError("This waits until the model is done.".into()));
+                return refused(WAITS);
             };
             self.control.reset();
             state.stopping = false;
@@ -433,8 +573,7 @@ impl Controller {
             };
             (agent, context)
         };
-        let shown = timeline(&self.dir).iter().filter(|e| e["kind"] == "user" && !truthy(&e["queued"])).count();
-        self.events.emit(&json!({"type": "user", "text": text, "images": images.len(), "n": shown}));
+        self.events.emit(&json!({"type": "user", "text": text, "images": images.len(), "n": self.asked().len()}));
         let (own, message) = (self.clone(), text.to_string());
         std::thread::Builder::new()
             .name("turn".into())
@@ -443,47 +582,128 @@ impl Controller {
             .map_err(|e| ControlError(e.to_string()))
     }
 
-    fn work(&self, mut agent: Agent, message: String, images: Vec<Vec<u8>>, context: Option<turn::Context>) {
+    /// Run a turn, and those of the messages that waited for it.
+    fn work(
+        &self,
+        mut agent: Agent,
+        mut message: String,
+        mut images: Vec<Picture>,
+        mut context: Option<turn::Context>,
+    ) {
+        loop {
+            let ended = self.turn(agent, &message, images, context.take());
+            agent = ended.agent;
+            let fine = matches!(&ended.outcome, Outcome::Replied { status, .. } if is_fine(status));
+            let end = self.told(ended.outcome, ended.seconds, &message);
+            let mut state = locked(&self.state);
+            if !matches!(end["not_sent"], Value::Array(_)) {
+                state.fresh = state.fresh && agent.items.is_empty();
+            }
+            let next = if fine { self.next_message() } else { None };
+            let Some((text, pictures, id)) = next else {
+                state.agent = Some(agent);
+                return self.rest(state, end);
+            };
+            drop(state);
+            let urls: Vec<Value> =
+                pictures.iter().filter_map(|(_, data)| Some(image_part(data)?["image_url"].take())).collect();
+            self.events.emit(&json!({"type": "user", "text": text, "images": pictures.len(), "queue_id": id,
+                "pics": urls, "n": self.asked().len()}));
+            (message, images) = (text, pictures);
+        }
+    }
+
+    /// One turn; its agent comes back in what it leaves.
+    fn turn(&self, mut agent: Agent, message: &str, images: Vec<Picture>, context: Option<turn::Context>) -> Ended {
         let synced = agent.sync(); // turns run meanwhile by another RustHand on this session come first
+        let checkpoint = turn::checkpoint(&self.snaps, &self.dir, &self.records, agent.items.len(), message);
+        locked(&self.state).checkpoint = Some(checkpoint.clone());
         let job = Job {
-            checkpoint: Some(turn::checkpoint(&self.snaps, &self.dir, &self.records, agent.items.len(), &message)),
-            message: message.clone(),
-            images,
+            checkpoint: Some(checkpoint),
+            message: message.into(),
+            images: images.into_iter().map(|(_, data)| data).collect(),
             context,
             snaps: Some(self.snaps.clone()),
             dir: self.dir.clone(),
             said: self.events.said.clone(),
         };
-        let Ended { mut agent, outcome, seconds, changes } = turn::run(agent, synced, job);
+        let mut ended = turn::run(agent, synced, job);
         self.events.stop_tail();
-        if let Some(changes) = changes.filter(|changes| !changes.files.is_empty()) {
-            self.changed(&mut agent, &changes);
+        if let Some(changes) = ended.changes.take().filter(|changes| !changes.files.is_empty()) {
+            self.changed(&mut ended.agent, &changes);
         }
-        let taken = !matches!(outcome, Outcome::Busy(_));
-        let end = match outcome {
+        ended
+    }
+
+    /// Tell how a turn ended; what is told only once the session is at rest comes back.
+    fn told(&self, outcome: Outcome, seconds: f64, message: &str) -> Value {
+        let end = |status: &str, summary: String| json!({"type": "turn_end", "status": status, "summary": summary});
+        match outcome {
             Outcome::Replied { status, summary } => {
-                let summary = if status == "replied" { String::new() } else { summary };
+                let mut end = end(&status, if status == "replied" { String::new() } else { summary });
                 let seconds = (seconds * 10.0).round() / 10.0;
-                let end = json!({"type": "turn_end", "status": status, "summary": summary, "elapsed_s": seconds});
+                end["elapsed_s"] = seconds.into();
                 self.events.emit(&end);
                 self.after(&status, seconds);
-                None
+                Value::Null
             }
-            // told once the agent is back: a visible "stopped" must mean that the session is at rest
-            Outcome::Interrupted => Some(json!({"type": "turn_end", "status": "interrupted", "summary": ""})),
-            Outcome::Failed(why) => Some(json!({"type": "turn_end", "status": "error", "summary": why})),
-            Outcome::Busy(_) => Some(json!({"type": "turn_end", "status": "error", "not_sent": [message],
-                "summary": "The model is working on this session in another RustHand window or terminal; your message \
-                            was not sent."})),
-        };
-        {
-            let mut state = locked(&self.state);
-            state.fresh = state.fresh && (!taken || agent.items.is_empty());
-            state.stopping = false;
-            state.agent = Some(agent);
+            Outcome::Interrupted => end("interrupted", String::new()),
+            Outcome::Failed(why) => end("error", why),
+            Outcome::Busy(_) => {
+                let why =
+                    "The model is working on this session in another RustHand window or terminal; your message was \
+                           not sent.";
+                let mut end = end("error", why.into());
+                end["not_sent"] = json!([message]);
+                end
+            }
         }
-        end.iter().for_each(|end| self.events.emit(end));
-        self.events.emit(&json!({"type": "idle"}));
+    }
+
+    /// The next message: one the turn that ended did not get to read, or one that waited for its end.
+    fn next_message(&self) -> Option<(String, Vec<Picture>, Option<String>)> {
+        if let Some((text, _)) = self.control.take_pending(Some(1)).pop() {
+            let (images, id) =
+                self.events.forget(&text, Mode::Steer).map(|e| (e.images, Some(e.id))).unwrap_or_default();
+            return Some((text, images, id));
+        }
+        let mut waiting = locked(&self.events.waiting);
+        let next = waiting.iter().position(|entry| entry.mode == Mode::Queue).map(|at| waiting.remove(at))?;
+        Some((next.text, next.images, Some(next.id)))
+    }
+
+    /// The turns are over and the agent is back. What still waits was never started: it goes back to the person.
+    fn rest(&self, mut state: MutexGuard<'_, State>, mut end: Value) {
+        state.stopping = false;
+        let mut events = Vec::new();
+        let left = std::mem::take(&mut *locked(&self.events.waiting));
+        for (text, images) in self.control.take_pending(None) {
+            if !left.iter().any(|entry| entry.mode == Mode::Steer && entry.text == text) {
+                self.control.queue_message(&text, images); // the output of a `!command`: the next turn's to read
+            }
+        }
+        let texts: Vec<&String> = left.iter().map(|entry| &entry.text).collect();
+        let image = |(name, data): &Picture| {
+            let url = image_part(data)?["image_url"].take();
+            Some(json!({"name": name, "data": STANDARD.encode(data), "url": url}))
+        };
+        let images: Vec<Value> = left.iter().flat_map(|entry| &entry.images).filter_map(image).collect();
+        if end["status"] == "interrupted" {
+            (end["not_sent"], end["give_back"], end["returned_images"]) = (json!(texts), json!(texts), json!(images));
+        } else if !texts.is_empty() {
+            events.push(json!({"type": "returned", "texts": texts, "images": images}));
+        }
+        let problem = self.apply_pending(&mut state);
+        drop(state); // from here on another turn may start
+        if !end.is_null() {
+            events.push(end);
+        }
+        let mut idle = json!({"type": "idle"});
+        if let Err(problem) = problem {
+            idle["problem"] = problem.0.into();
+        }
+        events.push(idle);
+        events.iter().for_each(|event| self.events.emit(event));
     }
 
     /// Which files the turn changed, kept in the journal so that the conversation shows it again later.
@@ -501,7 +721,7 @@ impl Controller {
 
     /// The person's own command for a turn's end, and the session's name.
     fn after(&self, status: &str, seconds: f64) {
-        let fine = matches!(status, "replied" | "done");
+        let fine = is_fine(status);
         // one try per opened session: a failed one is not repeated
         let title = fine && titles::enabled(&self.home) && !std::mem::replace(&mut locked(&self.state).titled, true);
         let about = json!({"session": self.id(), "cwd": self.cwd.to_string_lossy(), "status": status,
@@ -515,8 +735,18 @@ impl Controller {
         });
     }
 
-    /// Stop the running turn.
+    /// Stop the person's own command, or the running turn.
     pub fn interrupt(&self) {
+        {
+            let mut shell = locked(&self.shell);
+            if shell.running {
+                shell.stopped = true;
+                if let Some(killer) = &shell.killer {
+                    killer.kill();
+                }
+                return;
+            }
+        }
         {
             let mut state = locked(&self.state);
             if state.agent.is_some() {
@@ -528,6 +758,49 @@ impl Controller {
         }
         self.events.emit(&json!({"type": "stopping"}));
         self.control.cancel();
+    }
+
+    /// `!command`: run in the person's shell, in the working directory; the model gets the output with the next message
+    /// unless `share` is off.
+    pub fn shell(&self, command: &str, share: bool) -> crate::session::Result<Value> {
+        let command = command.trim();
+        if command.is_empty() {
+            return Err(ControlError("There is no command.".into()).into());
+        }
+        {
+            let mut shell = locked(&self.shell);
+            if shell.running {
+                let why = "A shell command is already running. Stop it before starting another.";
+                return Err(ControlError(why.into()).into());
+            }
+            *shell = Shell { running: true, ..Shell::default() };
+        }
+        self.events.emit(&json!({"type": "shell_start", "command": command}));
+        let most = locked(&self.state).cfg.get("tool_output_max_chars").and_then(Value::as_u64).unwrap_or(40_000);
+        let started = |killer: Killer| {
+            let mut shell = locked(&self.shell);
+            if shell.stopped {
+                killer.kill();
+            }
+            shell.killer = Some(killer);
+        };
+        let ran = run_shell(command, &self.cwd, most as usize, started, &Output::default());
+        let stopped = std::mem::take(&mut *locked(&self.shell)).stopped;
+        let (code, mut output) = ran?;
+        if stopped {
+            output += "\n[stopped]";
+        }
+        if share {
+            let shared = format!("I ran this command myself:\n$ {command}\n{}\n[exit {code}]", output.trim_end());
+            match locked(&self.state).agent.as_mut() {
+                Some(agent) => agent.add_user_context(&shared)?,
+                None => self.control.queue_message(&shared, Vec::new()),
+            }
+        }
+        let event = json!({"type": "shell", "command": command, "rc": code, "shared": share,
+            "output": clip(output.trim_end_matches('\n'))});
+        self.events.emit(&event);
+        Ok(event)
     }
 
     /// An image of this session by the name [`history`] gives it.

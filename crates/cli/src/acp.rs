@@ -4,7 +4,7 @@
 use crate::acp_mcp::{self, Broker};
 use crate::commands::Outcome;
 use crate::context::{own_command, resolve};
-use crate::control::{history, ControlError, Controller, IMAGES_MAX, OUTPUT_MAX};
+use crate::control::{history, ControlError, Controller, Mode, IMAGES_MAX, OUTPUT_MAX};
 use crate::mcp;
 use crate::session::New;
 use crate::settings::{Config, Home};
@@ -330,7 +330,8 @@ impl Conversation {
             *turn = Turn { request: Some(id.clone()), status: "error".into(), ..Turn::default() };
             *locked(&self.rests.0) = false;
         }
-        self.ctl.send(&text, images).inspect_err(|_| {
+        let images = images.into_iter().map(|data| ("image".into(), data)).collect();
+        self.ctl.send(&text, images, Mode::Steer).inspect_err(|_| {
             locked(&self.turn).request = None;
             *locked(&self.rests.0) = true;
         })?;
