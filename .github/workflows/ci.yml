@@ -40,4 +40,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: rustup show active-toolchain || rustup toolchain install
+      # ring compiles some C for the target
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
       - run: cargo clippy --workspace --locked --target x86_64-pc-windows-gnu -- -D warnings

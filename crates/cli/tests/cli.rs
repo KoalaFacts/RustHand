@@ -7,6 +7,7 @@ use common::auth::{signed_in_store, FakeAuth};
 use common::providers::{FakeResponses, Output};
 use common::server::Server;
 use common::{call, say};
+use rusthand_app::context::resolve;
 use rusthand_app::settings::{Config, Home};
 use rusthand_app::titles::auto_title;
 use rusthand_runtime::providers::{ANTHROPIC, CHAT};
@@ -39,7 +40,9 @@ impl Ran {
 
 fn place() -> Place {
     let dir = tempfile::tempdir().unwrap();
-    let (home, work) = (Home(dir.path().join("home")), dir.path().join("work"));
+    // without links, as the program is told its folder: on macOS the temporary folder is behind one
+    let root = resolve(dir.path());
+    let (home, work) = (Home(root.join("home")), root.join("work"));
     std::fs::create_dir_all(&work).unwrap();
     std::fs::create_dir_all(&home.0).unwrap();
     Place { home, work, env: Vec::new(), _dir: dir }
