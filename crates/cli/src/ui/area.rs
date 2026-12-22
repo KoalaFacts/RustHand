@@ -170,7 +170,7 @@ fn held(key: &KeyEvent, modifier: KeyModifiers) -> Option<char> {
 }
 
 /// The keys of a line editor that people know from their shell. False when the key is not one of them.
-fn edit(b: &mut Buffer, key: &KeyEvent) -> bool {
+pub fn edit(b: &mut Buffer, key: &KeyEvent) -> bool {
     let at = b.cursor();
     let by_word = key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
     if let Some(c) = typed(key) {
@@ -298,6 +298,13 @@ impl Area {
     /// What the `/` menu offers, in this order.
     pub fn set_commands(&mut self, commands: Vec<(String, String)>) {
         self.commands = commands;
+    }
+
+    /// Work in another folder: its files are offered, and its messages come first in the history.
+    pub fn set_folder(&mut self, cwd: &Path, files: FileIndex) {
+        self.cwd = cwd.into();
+        self.files = files;
+        self.buffer.set_folder(cwd);
     }
 
     pub fn vim(&self) -> bool {
@@ -936,7 +943,7 @@ fn merged(cells: &[meter::Cell]) -> Line {
 }
 
 /// The end of `text` that fits in `cells`.
-fn fit_end(text: &str, cells: usize) -> String {
+pub fn fit_end(text: &str, cells: usize) -> String {
     let mut used = 0;
     let fits = |c: &char| {
         used += super::text::char_width(*c);

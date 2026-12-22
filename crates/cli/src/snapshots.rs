@@ -206,6 +206,11 @@ impl Snapshots {
         self.state().overwritten.clone()
     }
 
+    /// What was overwritten has been offered back.
+    pub fn forget_overwritten(&self) {
+        self.state().overwritten = None;
+    }
+
     /// One git at a time in the repository, across threads and processes: the terminal and the browser may work in the
     /// same folder at once.
     fn lock(&self) -> Result<FileLock> {

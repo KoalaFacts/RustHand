@@ -8,6 +8,7 @@ use crate::modelmetadata::LEVELS;
 use crate::services::SERVICES;
 use crate::settings::{Config, Home};
 use crate::stats;
+use crate::ui::{self, Interactive};
 use clap::builder::PossibleValuesParser;
 use clap::{Args, Parser, Subcommand};
 use rusthand_runtime::auth::DEFAULT_PORT;
@@ -292,11 +293,8 @@ fn run(cli: Cli, home: &Home) -> commands::Outcome {
         }
     }
     let Some(task) = &cli.task else {
-        eprintln!(
-            "The interactive interface is not there yet (PLAN.md, Phase 5). Run one task with `rusthand -p \"TASK\"`, \
-             and go on in the same session with `rusthand -c -p \"MESSAGE\"`."
-        );
-        return Ok(2);
+        let (cont, resume) = (cli.cont, cli.resume.as_deref());
+        return ui::run(home, &cwd, Interactive { overrides, cont, resume, first: cli.first.clone() });
     };
     if let Some(first) = &cli.first {
         eprintln!("Give the task once: after -p, or as '{first}' without -p.");

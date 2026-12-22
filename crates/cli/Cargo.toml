@@ -27,7 +27,7 @@ serde_json.workspace = true
 unicode-width.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-rustix = { workspace = true, features = ["system", "termios"] }
+rustix = { workspace = true, features = ["event", "process", "system", "termios"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [
@@ -40,5 +40,7 @@ windows-sys = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+portable-pty.workspace = true
 sha1.workspace = true
 tempfile.workspace = true
+vt100.workspace = true

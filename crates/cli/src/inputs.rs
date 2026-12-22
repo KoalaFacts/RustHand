@@ -167,6 +167,11 @@ impl History {
         History { file: file.into(), cwd: cwd.to_string_lossy().into_owned() }
     }
 
+    /// The folder messages are sent from, from now on.
+    pub fn set_folder(&mut self, cwd: &Path) {
+        self.cwd = cwd.to_string_lossy().into_owned();
+    }
+
     /// Every message, newest first: this folder's, then the rest.
     pub fn load(&self) -> Vec<String> {
         let raw = std::fs::read(&self.file).unwrap_or_default();

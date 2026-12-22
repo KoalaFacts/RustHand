@@ -11,6 +11,8 @@ pub enum Input {
     Paste(String),
     Mouse(Mouse),
     Report(Report),
+    /// The terminal is gone.
+    Closed,
 }
 
 /// The left button and the wheel, by row and column from 0.

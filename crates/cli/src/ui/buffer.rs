@@ -336,6 +336,12 @@ impl Buffer {
     }
 
     // ---- history ---------------------------------------------------------------------------------------------------- //
+    pub fn set_folder(&mut self, cwd: &std::path::Path) {
+        if let Some(file) = &mut self.file {
+            file.set_folder(cwd);
+        }
+    }
+
     pub fn sent(&self) -> &[String] {
         &self.sent
     }
@@ -346,6 +352,10 @@ impl Buffer {
             return;
         }
         self.sent.push(message.into());
+        // just before the message being written
+        let last = self.entries.len() - 1;
+        self.entries.insert(last, message.into());
+        self.at += usize::from(self.at == last);
         // nothing depends on the file: without it ↑ still has this session's messages
         let _ = self.file.as_ref().map(|file| file.add(message));
     }

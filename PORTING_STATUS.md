@@ -4,7 +4,7 @@ Plan: see PLAN.md (phases, layout, decisions, per-run protocol).
 Upstream: https://github.com/microsoft/FreeHand pinned at 5b1136d2f0372bd68d44023bda549e4a83017723 (0.1.4)
 
 ## Current phase
-Phase 5: interactive terminal UI
+Phase 6: MCP and ACP
 
 ## Done
 - Workspace skeleton: crates/runtime (rusthand-runtime), crates/cli (rusthand); builds clean
@@ -37,9 +37,11 @@ Phase 5: interactive terminal UI
 - `inputs` (completion, history, images named in a message, `!command`) and `clipboard` (PNG or bitmap on Windows, osascript, wl-paste, xclip). Reading a real clipboard has not been tried on any system; only the bitmap conversion is tested
 - `ui/`: `text` (styled cells), `palette`, `buffer` (the text typed; placeholders stay whole), `vi`, `attachments`, `editor`, `meter` (the context bar and its slam), `slash` (the commands), `area` (the input, menu, shortcuts, footer: keys in, `Act` and rows out, no terminal)
 - `ui/`: `rich` (text by role, wrapped and drawn anew), `syntax`, `markdown`, `phrases`, `log` (what was printed, scrolling, search, selection), `render` (what the agent does; the activity line; replay), `changes` (the /diff view), `keys` (what a Unix terminal sends), `theme` (dark, light, or as the terminal is)
+- `ui/repl` (one thread owns the screen; keys, the agent and questions come to it as messages), `turn` (a turn in its own thread), `ask` (pickers, a line, waiting), `actions` (slash commands), `signin`, `back` (undo, rewind); tests/repl.rs drives it through a fake screen
+- `ui/screen`: the terminal (raw mode, alternate screen, colours, mouse, keyboard thread, lending it to an editor); tests/terminal.rs runs the program in a pseudo-terminal. `rusthand` alone now starts a session
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 5: REPL loop: steering, queueing, interrupt, resume (`ui.py`)
+- Phase 6: `mcp.rs`: stdio and HTTP/SSE transports, `mcp list/add/remove/tools/call`, daemon
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -55,6 +57,14 @@ Phase 5: interactive terminal UI
 - Pushing: the scheduled task's text says never to push, section 8 of PLAN.md says to push and merge pull requests. The run
   of 2026-12-22 14:32 UTC followed the task: its commits are on the local branch `phase-5-line-editor`, which starts at
   `repo-setup` (pull request 1, still open then). The owner decides which of the two is right.
+- The interactive terminal has not run on a real Windows console: everything but the pseudo-terminal test passes under
+  Wine, whose ConPTY shows nothing even for `echo`. To check by the owner: `cargo test --test terminal`, then `rusthand`
+  in Windows Terminal (typing, a paste of several lines, the wheel and a drag, Alt-V with a screenshot, Ctrl-G).
+- On Windows the palette follows the setting and $COLORFGBG only: `crossterm` reads the console there and passes no
+  reports on (`ui/theme.rs` follows a Unix terminal's background as it changes).
+- Different from upstream on purpose: the welcome is text only (the drawn f is FreeHand's logo); `/mcp` says it is not there
+  yet; the session does not take up a new context window that a refreshed model list gives it; the list of models is
+  fetched when it is first asked for, not at the start.
 
 ## Windows, for real
 The owner's computer has Rust (stable, MSVC) and Git for Windows. With the owner's agreement the run of 2026-12-22 ran
@@ -72,7 +82,9 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
    `library/Cargo.lock` add a `windows-link` 0.0.0 package and name it in the dependencies of `std`.
 3. Stage the sources, then with `RUSTC_BOOTSTRAP=1`:
    `cargo clippy -Zbuild-std=std,panic_abort,test --target x86_64-pc-windows-gnu --workspace --all-targets -- -D warnings`
-   and the same with `cargo test`, with a runner that starts `wine` in a clean environment (`env -i HOME PATH ...`).
+   and the same with `cargo test`, with a runner that starts `wine` in a clean environment (`env -i HOME PATH
+   LC_ALL=C.UTF-8 CARGO_PKG_NAME=rusthand RUSTHAND_UNDER_WINE=1 ...`: names that are not ASCII, a test's stand-in for a
+   key, and Wine's pseudo-terminal, which shows nothing).
 4. For Phase 8: the same Ubuntu release has `libstd-rust-1.97-dev-wasm32`.
 
 ## Conventions
@@ -125,3 +137,5 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: pushed to KoalaFacts/RustHand; from here on every box goes through a pull request.
 - 2026-12-22: Line editor: done.
 - 2026-12-22: Renderer: done.
+- 2026-12-22: REPL loop: done (all commands but /mcp, which needs Phase 6).
+- 2026-12-22: Full-screen mode: done; ConPTY not tried on real Windows.
