@@ -959,6 +959,7 @@ dependencies = [
  "regex",
  "rusthand-runtime",
  "rustix",
+ "serde",
  "serde_json",
  "sha1",
  "tempfile",

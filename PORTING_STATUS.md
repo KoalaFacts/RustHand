@@ -31,9 +31,10 @@ Phase 4: CLI and sessions
 - the `rusthand` program: `-p` (text and `--json`), `-c`, `--resume`, login/logout/status/models/skills/trust/doctor; hooks, usercommands
 - `check`: model list, a tiny agent run, reasoning round trip (the last only with a ChatGPT sign-in, so not yet tried live)
 - `sessions`, `trace`, `stats`, `gc`; export (timeline, Markdown, HTML), automatic titles, `limits` (used by the web interface later); compared with upstream in tests/golden/export.json
+- `snapshots`, `gitrun`: checkpoints, undo, rewind around the person's own edits; files come back byte for byte whatever autocrlf or .gitattributes say; git never writes to the project (GIT_OPTIONAL_LOCKS=0)
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 4: `snapshots.rs`, `gitflow.rs`, the rest of `connections.rs` (adding, editing and removing connections)
+- Phase 4: `gitflow.rs`, the rest of `connections.rs` (adding, editing and removing connections)
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -64,6 +65,8 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 4. For Phase 8: the same Ubuntu release has `libstd-rust-1.97-dev-wasm32`.
 
 ## Conventions
+- The VM's disk is small (10 GB, `$HOME/target` fills it): a linker that dies with a bus error means it is full. Remove
+  `$HOME/target/debug/incremental` and build with `CARGO_INCREMENTAL=0`.
 - Hold lock files with `util::FileLock` only. A plain `File` lock outlives its drop while another thread is starting a
   program (the child has a copy of the handle until it has started).
 - A command in a test must do no harm even when the feature under test fails to stop it.
@@ -102,3 +105,4 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: `main.rs`: `-p`: done.
 - 2026-12-22: `check`: done.
 - 2026-12-22: `sessions`, `trace`: done.
+- 2026-12-22: `snapshots.rs`: done.

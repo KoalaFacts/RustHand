@@ -1,14 +1,12 @@
 //! What the first message of a session carries besides the task: the environment, the instructions in AGENTS.md
 //! files, and which skills there are. Also whether the person trusts the folder those come from.
 
+use crate::gitrun;
 use crate::settings::{Home, SettingsError};
-use rusthand_runtime::proc::Tree;
 use rusthand_runtime::util::{clip, local_time, shell_path};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 /// Per directory, the first that exists.
@@ -39,33 +37,9 @@ pub fn same_folder(a: &str, b: &str) -> bool {
 }
 
 /// Git's output when it succeeds within a few seconds.
-///
-/// A repository's own .git/config can name a command (core.fsmonitor) that `git status` would run: it is turned off,
-/// or looking at a folder nobody has trusted yet would run code from it.
 pub fn git(cwd: &Path, args: &[&str]) -> Option<String> {
-    git_within(cwd, args, GIT_TIMEOUT)
-}
-
-pub fn git_within(cwd: &Path, args: &[&str], limit: Duration) -> Option<String> {
-    let mut command = Command::new("git");
-    command.args(["-c", "core.fsmonitor=false"]).args(args).current_dir(cwd);
-    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-    let mut tree = Tree::spawn(command).ok()?;
-    let mut out = tree.child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut raw = Vec::new();
-        out.read_to_end(&mut raw).map(|_| raw)
-    });
-    match tree.wait(Some(limit)) {
-        Ok(Some(status)) if status.success() => {}
-        Ok(Some(_)) => return None,
-        _ => {
-            let _ = tree.kill();
-            return None;
-        }
-    }
-    let raw = reader.join().ok()?.ok()?;
-    Some(String::from_utf8_lossy(&raw).into_owned())
+    let done = gitrun::run(cwd, args, GIT_TIMEOUT).ok().filter(|done| done.ok)?;
+    Some(String::from_utf8_lossy(&done.stdout).into_owned())
 }
 
 /// The top of the repository `cwd` is in.
