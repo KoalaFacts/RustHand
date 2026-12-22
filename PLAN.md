@@ -118,7 +118,7 @@ about 3 hours.
 - [x] `wsclient.rs`, tested against a local fake WebSocket server (port of `fake_ws.py`)
 
 ### Phase 2: auth and providers
-- [ ] Test harness: fake provider HTTP server (port of `fakes.py`, `fake_providers.py`)
+- [x] Test harness: fake provider HTTP server (port of `fakes.py`, `fake_providers.py`)
 - [ ] `auth.rs`: key storage, `auth.json` format, token refresh (`test_auth.py`)
 - [ ] `providers/responses.rs` (OpenAI Responses API, HTTP and WebSocket)
 - [ ] `providers/chat.rs` (Chat Completions and compatible gateways, reasoning and effort mapping)
