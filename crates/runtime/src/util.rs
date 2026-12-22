@@ -145,6 +145,40 @@ pub fn py_str(v: &Value) -> String {
     }
 }
 
+/// A path as bash and every other program can read it: on Windows with forward slashes (a backslash is an escape in
+/// bash) and without the `\\\\?\\` prefix; elsewhere as it is.
+pub fn shell_path(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    if cfg!(windows) {
+        windows_shell_path(&text)
+    } else {
+        text.into_owned()
+    }
+}
+
+fn windows_shell_path(text: &str) -> String {
+    let plain = match text.strip_prefix(r"\\?\UNC\") {
+        Some(share) => format!(r"\\{share}"),
+        None => text.strip_prefix(r"\\?\").unwrap_or(text).to_string(),
+    };
+    plain.replace('\\', "/")
+}
+
+/// Python's `{x:g}`: six significant digits, no trailing zeros.
+pub fn general(x: f64) -> String {
+    let sci = format!("{x:.5e}");
+    let exp: i32 = sci.split_once('e').and_then(|(_, e)| e.parse().ok()).unwrap_or(0);
+    let trimmed = |s: &str| match s.contains('.') {
+        true => s.trim_end_matches('0').trim_end_matches('.').to_string(),
+        false => s.to_string(),
+    };
+    if (-4..6).contains(&exp) {
+        return trimmed(&format!("{x:.*}", (5 - exp) as usize));
+    }
+    let mantissa = trimmed(sci.split_once('e').map_or("", |(m, _)| m));
+    format!("{mantissa}e{}{:02}", if exp < 0 { '-' } else { '+' }, exp.abs())
+}
+
 /// Bytes from the system's random source.
 pub fn random_bytes<const N: usize>() -> [u8; N] {
     let mut out = [0; N];
@@ -211,6 +245,10 @@ mod tests {
         assert_eq!([0, 999, 1000, 1234567, -1234].map(commas), ["0", "999", "1,000", "1,234,567", "-1,234"]);
         assert_eq!(utc_time(1_797_908_572.9, "%Y-%m-%dT%H:%M:%SZ"), "2026-12-22T03:02:52Z");
         assert_eq!(local_time("%H:%M:%S").len(), 8);
+        let shown = [0.2, 0.193_456_78, 600.0, 5.0, 1e-5, 1_234_567.0].map(general);
+        assert_eq!(shown, ["0.2", "0.193457", "600", "5", "1e-05", "1.23457e+06"]);
+        assert_eq!(windows_shell_path(r"\\?\C:\Users\a b\x.json"), "C:/Users/a b/x.json");
+        assert_eq!(windows_shell_path(r"\\?\UNC\host\share\x"), "//host/share/x");
         let id = uuid4_hex();
         assert_eq!((id.len(), &id[12..13]), (32, "4"));
         assert_eq!(uuid_text(&id).unwrap().replace('-', ""), id);

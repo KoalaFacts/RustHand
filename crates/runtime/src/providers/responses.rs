@@ -69,7 +69,7 @@ impl Responses {
     /// `response.steer`; once accepted, the service ends the response at its current item and continues in a new one
     /// that has the message. The responses of such a chain come back as one: their output items in order, with each
     /// steered message as a user message where it went in (`steered` lists them, so the agent takes them out of its
-    /// inbox), and the last one's status and usage (`earlier` has the others'). A response that ends in a tool call
+    /// inbox), and the last one's status and usage (the host counts the others'). A response that ends in a tool call
     /// is not continued by the service: what was steered at it stays in the inbox for the next call.
     fn send_ws(
         &self,
@@ -157,7 +157,6 @@ fn receive(api: &Responses, host: &mut dyn Host, ws: &WebSocket, state: &Mutex<S
     let mut output: Vec<Value> = Vec::new();
     let mut steered: Vec<String> = Vec::new();
     let mut items = OutputItems::default();
-    let mut earlier = Vec::new();
     let mut last: Option<Value> = None;
     let mut streaming = true; // a response of the chain is under way
     loop {
@@ -198,7 +197,9 @@ fn receive(api: &Responses, host: &mut dyn Host, ws: &WebSocket, state: &Mutex<S
                     "response.completed" | "response.incomplete" => {
                         let done = Value::Object(items.finish(&d));
                         output.extend_from_slice(list(&done["output"]));
-                        earlier.extend(last.replace(done).map(reply_of));
+                        if let Some(earlier) = last.replace(done) {
+                            host.account(reply_of(earlier));
+                        }
                         streaming = false;
                         ended = true;
                     }
@@ -222,7 +223,7 @@ fn receive(api: &Responses, host: &mut dyn Host, ws: &WebSocket, state: &Mutex<S
             // else a steer is still to be answered, or its continuation is still to come
         }
     }
-    Ok(Reply { output: output.into(), steered, earlier, ..reply_of(last.unwrap_or_default()) })
+    Ok(Reply { output: output.into(), steered, ..reply_of(last.unwrap_or_default()) })
 }
 
 /// A Responses object as the agent takes it.

@@ -123,7 +123,7 @@ fn a_message_sent_while_the_model_writes_steers_the_running_response() {
     let steered = json!({"type": "message", "role": "user", "content": [text_part("stop, say steered")]});
     assert_eq!(reply.output, json!([say("Half a poem."), steered, say("Steered.")]));
     assert_eq!(reply.steered, ["stop, say steered"]);
-    assert_eq!((&reply.usage["input_tokens"], &reply.earlier[0].usage["input_tokens"]), (&json!(120), &json!(100)));
+    assert_eq!((&reply.usage["input_tokens"], &host.accounted[0].usage["input_tokens"]), (&json!(120), &json!(100)));
     let seen = fake.seen();
     assert_eq!((seen.creates.len(), &seen.steers[0]["previous_response_id"]), (1, &json!("resp1")));
     assert!(seen.creates[0].get("stream").is_none() && seen.creates[0]["type"] == "response.create");

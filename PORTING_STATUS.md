@@ -4,7 +4,7 @@ Plan: see PLAN.md (phases, layout, decisions, per-run protocol).
 Upstream: https://github.com/microsoft/FreeHand pinned at 5b1136d2f0372bd68d44023bda549e4a83017723 (0.1.4)
 
 ## Current phase
-Phase 3: agent loop
+Phase 4: CLI and sessions
 
 ## Done
 - Workspace skeleton: crates/runtime (rusthand-runtime), crates/cli (rusthand); builds clean
@@ -23,9 +23,13 @@ Phase 3: agent loop
 - providers: Chat Completions, with vendor reasoning, effort, image, Mistral and OpenRouter rules
 - providers: Claude Messages API and Vertex AI (own streaming client; wire format checked against the Python SDK). Bedrock and Azure need nothing of their own here: they are addresses and keys, set by `login` in Phase 4
 - providers: transcript conversion; tests/golden/providers.json holds 299 cases generated from upstream
+- runtime `agent`, `control`, `link`: agent state, settings, transcript, meta
+- runtime `shell`, `bash`: finding bash, running commands (commands on Windows unproven, see Open issues)
+- runtime `call`: retries, fallbacks, refusals, accounting
+- runtime `compaction`, `turn`: the whole loop, with a scripted model
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 3: `Agent` state: config, prompt loading, journal, meta, transcript save and "edited by the model" reload
+- Phase 4: `session.rs`: session directory, context block, AGENTS.md loading, skills listing
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -57,6 +61,10 @@ Phase 3: agent loop
   `TcpStream` read that a person may want to interrupt.
 - JSON that is sent, stored or hashed goes through `pyjson`, never `serde_json::to_string`.
 
+- `tool_bash` has not run a command on Windows yet. The Windows build, clippy and 118 of 129 tests pass under Wine, but
+  11 of 26 tests in `crates/runtime/tests/agent.rs` need a bash and there is none there (hiding bash on Linux fails the
+  same 11). To check on this computer, with Rust and Git for Windows installed: `cargo test -p rusthand-runtime --test agent`.
+
 ## Run log
 - 2026-12-22: restarted from Phase 0 on a new computer; the previous computer's copy is retired. Plan and skeleton
   rebuilt from the original planning conversation.
@@ -72,3 +80,7 @@ Phase 3: agent loop
 - 2026-12-22: `providers/chat.rs`: done.
 - 2026-12-22: `providers/anthropic.rs`: done.
 - 2026-12-22: `providers/convert.rs`: done.
+- 2026-12-22: `Agent` state: done.
+- 2026-12-22: `tool_bash`: locating: done.
+- 2026-12-22: `call_model`: done.
+- 2026-12-22: `compaction.rs` and: done.

@@ -5,7 +5,9 @@
 pub mod auth;
 pub mod host;
 pub mod providers;
+pub mod scripted;
 pub mod server;
+pub mod session;
 pub mod ws;
 
 use serde_json::{json, Value};

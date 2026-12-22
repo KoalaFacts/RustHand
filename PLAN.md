@@ -126,11 +126,10 @@ about 3 hours.
 - [x] `providers/convert.rs`: transcript conversion between the three wire formats, round-trip tests
 
 ### Phase 3: agent loop
-- [ ] `Agent` state: config, prompt loading, journal, meta, transcript save and "edited by the model" reload
-- [ ] `tool_bash`: locating bash (D13), process trees, timeouts, output truncation to file, cancellation; tested on
-      Windows paths and line endings as well
-- [ ] `call_model`: retries, fallbacks, refusal handling, accounting, status line
-- [ ] `compaction.rs` and `run_turn`/`run`; end-to-end test: scripted fake model completes a task with bash
+- [x] `Agent` state: config, prompt loading, journal, meta, transcript save and "edited by the model" reload
+- [x] `tool_bash`: locating bash (D13), process trees, timeouts, output truncation to file, cancellation
+- [x] `call_model`: retries, fallbacks, refusal handling, accounting, status line
+- [x] `compaction.rs` and `run_turn`/`run`; end-to-end test: scripted fake model completes a task with bash
 
 **Milestone M1: `rusthand -p "task"` runs a full non-interactive session against a real provider.**
 
@@ -192,6 +191,10 @@ about 3 hours.
       transcripts written and status lines
 
 **Milestone M5: 0.1.4 parity, tagged `v0.1.4-rs.1`.**
+
+### Needs a real Windows machine (or CI): take whenever one is available
+- [ ] `tool_bash` on Windows: run `cargo test -p rusthand-runtime --test agent` with Git for Windows installed. The 11
+      tests that run a command have never run on Windows; paths, line endings and process trees are unproven there
 
 ## 6. Testing strategy
 

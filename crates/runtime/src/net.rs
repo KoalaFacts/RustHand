@@ -177,10 +177,12 @@ impl Socket {
     fn attempt(&self, writing: bool, limit: Duration, mut io: impl FnMut() -> io::Result<usize>) -> io::Result<usize> {
         let start = Instant::now();
         loop {
+            let result = io();
+            // looked at after the attempt: a socket that was just cut reads as if the peer had ended it
             if self.abort.is_aborted() {
                 return Err(aborted());
             }
-            match io() {
+            match result {
                 Err(e) if e.kind() == ErrorKind::WouldBlock => {}
                 Err(e) if e.kind() == ErrorKind::Interrupted => continue,
                 done => return done,

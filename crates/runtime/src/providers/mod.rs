@@ -90,6 +90,8 @@ pub trait Host {
     fn steerable(&self) -> bool;
     /// How to send a message into the running response; `None` when it is over.
     fn set_steer(&mut self, steer: Option<Steer>);
+    /// A response before the last one of a steered chain has ended: count its usage, whatever becomes of the call.
+    fn account(&mut self, earlier: Reply);
     /// Whether the service refused `stream_options` before.
     fn no_stream_options(&self) -> bool;
     fn set_no_stream_options(&mut self);
@@ -112,9 +114,6 @@ pub struct Reply {
     pub input_transformations: Value,
     /// Messages the response took in while it ran.
     pub steered: Vec<String>,
-    /// (model, usage, status, incomplete_details) of the responses before the last in a steered chain, each to be
-    /// accounted for like this one.
-    pub earlier: Vec<Reply>,
     /// Messages the request had (Claude): where the next request may put a cache point.
     pub request_len: Option<usize>,
     pub latency_s: f64,

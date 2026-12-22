@@ -2,7 +2,7 @@
 
 use rusthand_runtime::errors::CallError;
 use rusthand_runtime::net::Abort;
-use rusthand_runtime::providers::{Host, Steer};
+use rusthand_runtime::providers::{Host, Reply, Steer};
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 
@@ -12,6 +12,7 @@ pub struct FakeHost {
     pub events: Vec<(String, Value)>,
     pub transports: Vec<&'static str>,
     pub fallbacks: Vec<String>,
+    pub accounted: Vec<Reply>,
     pub steerable: bool,
     pub no_stream_options: bool,
     /// Where the running call can be reached from another thread.
@@ -81,6 +82,10 @@ impl Host for FakeHost {
 
     fn set_steer(&mut self, steer: Option<Steer>) {
         self.live.0.lock().unwrap().2 = steer;
+    }
+
+    fn account(&mut self, earlier: Reply) {
+        self.accounted.push(earlier);
     }
 
     fn no_stream_options(&self) -> bool {
