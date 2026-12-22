@@ -26,4 +26,5 @@ pub mod stats;
 pub mod suggestions;
 pub mod terminal;
 pub mod titles;
+pub mod ui;
 pub mod usercommands;

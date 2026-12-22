@@ -53,6 +53,19 @@ fn on_path(env: &Env, name: &str) -> Option<PathBuf> {
     path_dirs(env).into_iter().map(|dir| dir.join(name)).find(runnable)
 }
 
+/// The program a person means by `name`: as it is when it has a folder in it, else from PATH.
+pub fn find_program(name: &str) -> Option<PathBuf> {
+    let endings: &[&str] = if cfg!(windows) { &["", ".exe", ".cmd", ".bat", ".com"] } else { &[""] };
+    let names = || endings.iter().map(|ending| format!("{name}{ending}"));
+    if Path::new(name).components().count() > 1 {
+        return names().map(PathBuf::from).find(|p| p.is_file());
+    }
+    // a file without an ending is not a program on Windows (npm puts shell scripts beside its .cmd files)
+    let programs = names().filter(|n| !cfg!(windows) || Path::new(n).extension().is_some());
+    let env = shellenv::current();
+    programs.into_iter().find_map(|name| on_path(&env, &name))
+}
+
 /// Where Git for Windows' bash can be, best first: on PATH, beside the git on PATH, then where its installers put it.
 fn windows_candidates(env: &Env) -> Vec<PathBuf> {
     let dirs = path_dirs(env);

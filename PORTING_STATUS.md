@@ -35,9 +35,10 @@ Phase 5: interactive terminal UI
 - `gitflow` (commit, push, pull request page, worktrees, merge back), `connections` (add, edit, remove, models, picker)
 - `modelicons` (checked against upstream for 580 names), `suggestions`. Rebuilding model-icons.json from its sources belongs to xtask (Phase 10)
 - `inputs` (completion, history, images named in a message, `!command`) and `clipboard` (PNG or bitmap on Windows, osascript, wl-paste, xclip). Reading a real clipboard has not been tried on any system; only the bitmap conversion is tested
+- `ui/`: `text` (styled cells), `palette`, `buffer` (the text typed; placeholders stay whole), `vi`, `attachments`, `editor`, `meter` (the context bar and its slam), `slash` (the commands), `area` (the input, menu, shortcuts, footer: keys in, `Act` and rows out, no terminal)
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 5: Line editor: keys, paste, attached images, the completion menu (`tui.InputArea`, `ui.py`)
+- Phase 5: Renderer: Markdown, diffs, tool output folding, themes (`style.py`, `terminal_theme.py`)
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -47,6 +48,12 @@ Phase 5: interactive terminal UI
   ureq's default `aws-lc-rs` (a large C library that needs CMake and NASM on Windows). A pure-Rust provider exists
   (`rustls-rustcrypto`, still a 0.1 pre-release): the owner may prefer it; it is one line in `runtime/src/net.rs`.
   rustls 0.23.49 marks `ring` deprecated because it has no post-quantum key exchange, so a later rustls may drop it.
+- D8: `reedline` draws its own prompt and keeps its editor private, so it cannot run an input with a menu, a footer and a
+  stage around it, nor treat a placeholder as one letter. `ui/buffer.rs` uses its `LineBuffer` (text, cursor, letters as
+  people see them); keys, words, undo and vi are our own. Keys come from `crossterm`. The table is unchanged.
+- Pushing: the scheduled task's text says never to push, section 8 of PLAN.md says to push and merge pull requests. The run
+  of 2026-12-22 14:32 UTC followed the task: its commits are on the local branch `phase-5-line-editor`, which starts at
+  `repo-setup` (pull request 1, still open then). The owner decides which of the two is right.
 
 ## Windows, for real
 The owner's computer has Rust (stable, MSVC) and Git for Windows. With the owner's agreement the run of 2026-12-22 ran
@@ -115,3 +122,4 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: `modelicons.rs`: done.
 - 2026-12-22: `inputs.rs`: done.
 - 2026-12-22: pushed to KoalaFacts/RustHand; from here on every box goes through a pull request.
+- 2026-12-22: Line editor: done.

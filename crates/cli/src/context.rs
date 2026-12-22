@@ -14,6 +14,14 @@ const PROJECT_FILES: [&str; 2] = ["AGENTS.md", "CLAUDE.md"];
 /// Characters of one instruction file that are sent.
 const MOST_CHARS: usize = 40_000;
 const GIT_TIMEOUT: Duration = Duration::from_secs(5);
+/// `path` as people write it: the home folder as `~`.
+pub fn short_path(path: &Path) -> String {
+    match path.strip_prefix(rusthand_runtime::brand::user_home()) {
+        Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Ok(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
+        Err(_) => path.display().to_string(),
+    }
+}
 
 /// The absolute path without links. On Windows without the `\\?\` that the system puts before it, which other
 /// programs do not understand.
