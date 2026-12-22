@@ -68,6 +68,8 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 4. For Phase 8: the same Ubuntu release has `libstd-rust-1.97-dev-wasm32`.
 
 ## Conventions
+- Pushing is done from the owner's Windows side, where `gh` is signed in (`gh auth switch` is never needed: the active
+  account administers KoalaFacts). The Linux VM has no credentials.
 - The VM's disk is small (10 GB, `$HOME/target` fills it): a linker that dies with a bus error means it is full. Remove
   `$HOME/target/debug/incremental` and build with `CARGO_INCREMENTAL=0`.
 - Hold lock files with `util::FileLock` only. A plain `File` lock outlives its drop while another thread is starting a
@@ -112,3 +114,4 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: `gitflow.rs`: done.
 - 2026-12-22: `modelicons.rs`: done.
 - 2026-12-22: `inputs.rs`: done.
+- 2026-12-22: pushed to KoalaFacts/RustHand; from here on every box goes through a pull request.
