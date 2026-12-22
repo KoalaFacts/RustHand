@@ -13,15 +13,24 @@ name = "rusthand"
 path = "src/main.rs"
 
 [dependencies]
+clap.workspace = true
+ctrlc.workspace = true
 regex.workspace = true
 rusthand-runtime.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-rustix = { workspace = true, features = ["system"] }
+rustix = { workspace = true, features = ["system", "termios"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true, features = ["Wdk_System_SystemServices", "Win32_System_SystemInformation"] }
+windows-sys = { workspace = true, features = [
+    "Wdk_System_SystemServices",
+    "Win32_Foundation",
+    "Win32_System_Console",
+    "Win32_System_SystemInformation",
+] }
 
 [dev-dependencies]
+base64.workspace = true
+sha1.workspace = true
 tempfile.workspace = true

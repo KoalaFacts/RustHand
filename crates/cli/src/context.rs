@@ -177,7 +177,7 @@ impl Home {
 }
 
 /// The text of a file as Python reads it: Windows line endings become `\n`, and a byte order mark goes.
-fn unix_lines(raw: &[u8]) -> String {
+pub fn unix_lines(raw: &[u8]) -> String {
     let text = String::from_utf8_lossy(raw);
     text.trim_start_matches('\u{feff}').replace("\r\n", "\n").replace('\r', "\n")
 }

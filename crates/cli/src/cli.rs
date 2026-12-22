@@ -1,0 +1,229 @@
+//! The command line: options, subcommands, and what runs without one.
+
+use crate::commands;
+use crate::headless::{self, Print};
+use crate::modelmetadata::LEVELS;
+use crate::services::SERVICES;
+use crate::settings::{Config, Home};
+use clap::builder::PossibleValuesParser;
+use clap::{Args, Parser, Subcommand};
+use rusthand_runtime::auth::DEFAULT_PORT;
+use rusthand_runtime::providers::NAMES;
+
+fn sign_ins() -> PossibleValuesParser {
+    PossibleValuesParser::new(["chatgpt", "copilot"].into_iter().chain(SERVICES.iter().map(|s| s.id)))
+}
+
+/// An agent harness that leaves the decisions to the model. Run without a command for an interactive session in the
+/// current directory.
+#[derive(Debug, Parser)]
+#[command(name = "rusthand", version)]
+pub struct Cli {
+    /// Run TASK without the interactive interface; activity goes to stderr, the final reply to stdout. `-p -` reads
+    /// TASK from standard input
+    #[arg(short = 'p', long = "print", value_name = "TASK", allow_hyphen_values = true)]
+    task: Option<String>,
+    /// With -p: print one JSON event per line on stdout (text, tool_start, tool_end, ..., then result)
+    #[arg(long)]
+    json: bool,
+    /// Continue the most recent session in this directory (with -p: TASK is its next message)
+    #[arg(short = 'c', long = "continue")]
+    cont: bool,
+    /// Resume a session by ID (a unique prefix is enough)
+    #[arg(long, value_name = "SESSION", num_args = 0..=1, default_missing_value = "")]
+    resume: Option<String>,
+    /// Model for this session
+    #[arg(long)]
+    model: Option<String>,
+    /// Reasoning effort for this session, among those the model takes (none: thinking off)
+    #[arg(long, value_parser = PossibleValuesParser::new(LEVELS))]
+    effort: Option<String>,
+    /// The model API: OpenAI Responses (the default), OpenAI-compatible Chat Completions (with --api-base), Anthropic
+    #[arg(long, value_parser = PossibleValuesParser::new(NAMES))]
+    provider: Option<String>,
+    /// API base URL, e.g. https://openrouter.ai/api/v1 for --provider openai-chat
+    #[arg(long, value_name = "URL")]
+    api_base: Option<String>,
+    /// Environment variable that holds the API key
+    #[arg(long, value_name = "NAME")]
+    api_key_env: Option<String>,
+    #[command(subcommand)]
+    command: Option<Command>,
+    /// The first message of an interactive session
+    #[arg(value_name = "MESSAGE")]
+    first: Option<String>,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Sign in with ChatGPT (your ChatGPT plan), or save an API key: `login openai`, `login anthropic`, ...
+    Login(Login),
+    /// Revoke and remove the ChatGPT sign-in, or remove a saved API key
+    Logout(Logout),
+    /// Show the sign-in and which API keys are there
+    Status,
+    /// List the models you can use, or sync prices and context windows
+    Models(Models),
+    /// List the skills a session here is told about
+    Skills,
+    /// Trust this folder: its AGENTS.md and project skills are loaded in new sessions
+    Trust(Trust),
+    /// Offline check of the environment and of what is private (no API calls)
+    Doctor,
+}
+
+#[derive(Debug, Args)]
+pub struct Login {
+    /// `chatgpt` signs in through the browser; the others ask for an API key, or for a Google Cloud project
+    #[arg(default_value = "chatgpt", value_parser = sign_ins(), hide_possible_values = true)]
+    pub service: String,
+    /// Save a key under this variable's name instead, for a gateway or another service
+    #[arg(long, value_name = "NAME")]
+    pub key_env: Option<String>,
+    /// Make this the provider of new sessions
+    #[arg(long)]
+    pub default: bool,
+    /// The region of a regional service (bedrock: default AWS_REGION or us-east-1)
+    #[arg(long)]
+    pub region: Option<String>,
+    /// The resource name in an Azure service's address
+    #[arg(long)]
+    pub resource: Option<String>,
+    /// The deployment name an Azure service calls the model by
+    #[arg(long)]
+    pub deployment: Option<String>,
+    /// The Google Cloud project of a Vertex AI service (default GOOGLE_CLOUD_PROJECT)
+    #[arg(long)]
+    pub project: Option<String>,
+    /// Register another ChatGPT account
+    #[arg(long)]
+    pub new_account: bool,
+    /// Local callback port
+    #[arg(long, default_value_t = DEFAULT_PORT)]
+    pub port: u16,
+    /// Print the sign-in link instead of opening a browser
+    #[arg(long)]
+    pub no_browser: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct Logout {
+    #[arg(default_value = "chatgpt", value_parser = sign_ins(), hide_possible_values = true)]
+    pub service: String,
+    /// Remove the key saved under this variable's name
+    #[arg(long, value_name = "NAME")]
+    pub key_env: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct Models {
+    /// List another provider's models
+    #[arg(long, value_parser = PossibleValuesParser::new(NAMES))]
+    pub provider: Option<String>,
+    /// Sync context windows and prices from the model catalog (models.dev)
+    #[arg(long)]
+    pub sync: bool,
+    /// Another catalog for --sync
+    #[arg(long, value_name = "URL")]
+    pub catalog_url: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct Trust {
+    /// Do not trust it: its AGENTS.md and project skills are left out
+    #[arg(long)]
+    pub no: bool,
+}
+
+/// Run the command line; returns the exit code.
+pub fn main() -> i32 {
+    let cli = Cli::parse(); // --help, --version and mistakes end here
+    let home = Home::default();
+    // going on with settings that cannot be read would mean the defaults, and writing over the file
+    if let Err(e) = home.read_settings() {
+        eprintln!("{e}");
+        return 2;
+    }
+    run(cli, &home).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        1
+    })
+}
+
+fn run(cli: Cli, home: &Home) -> commands::Outcome {
+    match cli.command {
+        Some(Command::Login(args)) => return commands::login(home, &args),
+        Some(Command::Logout(args)) => return commands::logout(home, &args),
+        Some(Command::Status) => return commands::status(home),
+        Some(Command::Models(args)) => return commands::models(home, &args),
+        Some(Command::Skills) => return commands::skills(home),
+        Some(Command::Trust(args)) => return commands::trust(home, !args.no),
+        Some(Command::Doctor) => return commands::doctor(home),
+        None => {}
+    }
+    let cwd = std::env::current_dir()?;
+    let mut overrides = Config::new();
+    for (key, value) in [
+        ("model", &cli.model),
+        ("reasoning_effort", &cli.effort),
+        ("provider", &cli.provider),
+        ("api_base", &cli.api_base),
+        ("api_key_env", &cli.api_key_env),
+    ] {
+        if let Some(value) = value.as_deref().filter(|v| !v.is_empty()) {
+            overrides.insert(key.into(), value.into());
+        }
+    }
+    if cli.provider.as_deref() == Some("openai-chat") && (cli.api_base.is_none() || cli.model.is_none()) {
+        eprintln!(
+            "--provider openai-chat needs --api-base and --model (for example --api-base \
+             https://openrouter.ai/api/v1 --model <model id> --api-key-env OPENROUTER_API_KEY)."
+        );
+        return Ok(2);
+    }
+    if let Some(effort) = cli.effort.as_deref().filter(|_| !cli.cont && cli.resume.is_none()) {
+        let mut probe = overrides.clone();
+        probe.shift_remove("reasoning_effort");
+        let config = home.new_config(&cwd, false, &probe)?;
+        let model = config["model"].as_str().unwrap_or_default();
+        let offered = home.model_efforts(&config, model);
+        if !offered.iter().any(|e| e == effort) {
+            match offered.is_empty() {
+                true => eprintln!("The reasoning effort of {model} cannot be set."),
+                false => eprintln!("{model} takes the reasoning effort {}.", offered.join(", ")),
+            }
+            return Ok(2);
+        }
+    }
+    let Some(task) = &cli.task else {
+        eprintln!(
+            "The interactive interface is not there yet (PLAN.md, Phase 5). Run one task with `rusthand -p \"TASK\"`, \
+             and go on in the same session with `rusthand -c -p \"MESSAGE\"`."
+        );
+        return Ok(2);
+    };
+    if let Some(first) = &cli.first {
+        eprintln!("Give the task once: after -p, or as '{first}' without -p.");
+        return Ok(2);
+    }
+    let print = Print { task, overrides, json: cli.json, cont: cli.cont, resume: cli.resume.as_deref() };
+    headless::run(home, &cwd, print)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn the_command_line_is_consistent() {
+        Cli::command().debug_assert();
+        let cli = Cli::try_parse_from(["rusthand", "-c", "--model", "m", "-p", "- a list"]).unwrap();
+        assert_eq!((cli.task.as_deref(), cli.cont, cli.model.as_deref()), (Some("- a list"), true, Some("m")));
+        let cli = Cli::try_parse_from(["rusthand", "fix the failing test"]).unwrap();
+        assert_eq!((cli.first.as_deref(), cli.command.is_none()), (Some("fix the failing test"), true));
+        for gone in ["--sandbox", "--network", "--yolo"] {
+            assert!(Cli::try_parse_from(["rusthand", gone, "-p", "hi"]).is_err());
+        }
+    }
+}

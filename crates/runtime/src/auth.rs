@@ -12,14 +12,14 @@ use crate::brand;
 use crate::errors::{error_code, CallError, NetError};
 use crate::http::{self, Request};
 use crate::pyjson::{self, dumps_with, Style};
-use crate::util::{self, now, py_str, random_bytes, truthy};
+use crate::util::{self, now, py_str, random_bytes, truthy, FileLock};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fmt;
-use std::fs::{File, OpenOptions};
+use std::fs::OpenOptions;
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -177,15 +177,6 @@ fn jwt_claims(token: &str) -> Result<Value, AuthError> {
     read().or_else(|e| failed(format!("malformed ID token ({e})")))
 }
 
-/// Holds a lock file; other processes (and other holders in this one) wait until it is dropped.
-struct Locked(File);
-
-impl Drop for Locked {
-    fn drop(&mut self) {
-        let _ = self.0.unlock();
-    }
-}
-
 /// `auth.json`: `{"active": <subject>, "accounts": {<subject>: record}, "api_keys": {<variable>: key}}`, plus a
 /// stable per-install host ID.
 #[derive(Clone, Debug)]
@@ -303,12 +294,10 @@ impl Store {
     }
 
     /// Serialize refreshes across processes: refresh tokens rotate, and a race invalidates one of them.
-    fn lock(&self) -> Result<Locked, AuthError> {
+    fn lock(&self) -> Result<FileLock, AuthError> {
         let open = || {
             self.make_root()?;
-            let file = OpenOptions::new().create(true).append(true).open(self.root.join("auth.lock"))?;
-            file.lock()?;
-            Ok(Locked(file))
+            FileLock::wait(&self.root.join("auth.lock"))
         };
         open().or_else(|e: io::Error| failed(format!("the sign-in could not be locked ({e})")))
     }

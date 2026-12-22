@@ -6,10 +6,10 @@ use crate::context::same_folder;
 use crate::settings::{Config, Home};
 use rusthand_runtime::agent::Agent;
 use rusthand_runtime::pyjson::{dumps, round_to};
-use rusthand_runtime::util::{clip, local_time, now, read_json, replace, truthy, uuid4_hex, write_json};
+use rusthand_runtime::util::{clip, local_time, now, read_json, replace, truthy, uuid4_hex, write_json, FileLock};
 use serde_json::{json, Value};
 use std::error::Error;
-use std::fs::{OpenOptions, TryLockError};
+use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -217,17 +217,9 @@ impl Home {
     /// Take a session out of every list by moving it to trash/: not deleted, so a mistake can be undone by moving it
     /// back. Refused while a turn runs in it elsewhere.
     pub fn trash(&self, dir: &Path) -> Result<PathBuf> {
-        std::fs::create_dir_all(dir.join(".state"))?;
         // Taken even when no turn has made the lock file yet (a branch that never ran).
-        let lock = OpenOptions::new().create(true).append(true).open(dir.join(".state").join("session.lock"))?;
-        match lock.try_lock() {
-            Ok(()) => {}
-            Err(TryLockError::WouldBlock) => {
-                let why = "the model is working in that session in another RustHand; stop it there first";
-                return Err(why.into());
-            }
-            Err(TryLockError::Error(e)) => return Err(e.into()),
-        }
+        let lock = FileLock::take(&dir.join(".state").join("session.lock"))?;
+        let lock = lock.ok_or("the model is working in that session in another RustHand; stop it there first")?;
         // Held until the folder has moved, so that a turn starting meanwhile is refused instead of writing into it.
         // Windows cannot move a folder with an open file in it; there, a turn that starts in this moment has the lock
         // file open itself, which makes the move fail.

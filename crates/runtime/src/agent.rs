@@ -28,9 +28,8 @@ use crate::progress;
 use crate::providers::{self, convert, text, whole, Provider};
 use crate::pyjson::{self, round_to};
 use crate::tools::{tool_specs, NO_RESULT};
-use crate::util::{self, commas, now, read_json, sha, shell_path, write_json};
+use crate::util::{self, commas, now, read_json, sha, shell_path, write_json, FileLock};
 use serde_json::{json, Map, Value};
-use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -517,20 +516,11 @@ impl Agent {
 
     // ---- lifecycle ------------------------------------------------------------------------------------------------ //
     /// Lock the session directory, so that two processes (e.g. terminal and browser) cannot corrupt one session. The
-    /// lock is held until the file is dropped.
-    pub fn lock(&self) -> Result<File, RunError> {
-        let open = || {
-            std::fs::create_dir_all(&self.state_dir)?;
-            OpenOptions::new().create(true).append(true).open(self.state_dir.join("session.lock"))
-        };
-        let file = open().map_err(|e| local_error("session.lock", e))?;
-        match file.try_lock() {
-            Ok(()) => Ok(file),
-            Err(TryLockError::WouldBlock) => {
-                Err(RunError::Busy(SessionBusy(self.h.file_name().unwrap_or_default().to_string_lossy().into())))
-            }
-            Err(TryLockError::Error(e)) => Err(local_error("session.lock", e).into()),
-        }
+    /// lock is held until it is dropped.
+    pub fn lock(&self) -> Result<FileLock, RunError> {
+        let taken = FileLock::take(&self.state_dir.join("session.lock")).map_err(|e| local_error("session.lock", e))?;
+        let id = || self.h.file_name().unwrap_or_default().to_string_lossy().into();
+        taken.ok_or_else(|| RunError::Busy(SessionBusy(id())))
     }
 
     /// Load state, config and prompt. Returns whether an earlier run of this session was resumed.
@@ -566,7 +556,8 @@ impl Agent {
         )
     }
 
-    pub(crate) fn finish(&mut self, status: &str, summary: &str) -> Result<(), CallError> {
+    /// End the session with a status and what there is to say about it.
+    pub fn finish(&mut self, status: &str, summary: &str) -> Result<(), CallError> {
         self.meta["status"] = status.into();
         self.meta["finish_summary"] = summary.into();
         let result = std::fs::write(self.link.log_dir.join("result.md"), format!("# {status}\n\n{summary}\n"));

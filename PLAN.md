@@ -135,10 +135,11 @@ about 3 hours.
 
 ### Phase 4: CLI and sessions
 - [x] `session.rs`: session directory, context block, AGENTS.md loading, skills listing
-- [ ] `main.rs` subcommands: `login`, `logout`, `status`, `models`, `check`, `doctor` (reports bash, terminal and
-      path setup on Windows)
+- [x] `main.rs`: `-p`, `--json`, `-c`, `--resume`; subcommands `login`, `logout`, `status`, `models`, `skills`, `trust`,
+      `doctor` (reports bash, terminal and path setup on Windows); `hooks.rs`, `usercommands.rs`
+- [ ] `check`: live check of a provider with a tiny agent run (tested against the scripted services)
 - [ ] `sessions`, `trace`, `export` (with a session's automatic title and its Markdown export), `gc`, `stats`, `meter`, `limits`
-- [ ] `snapshots.rs`, `gitflow.rs`, `hooks.rs`, `usercommands.rs`, `connections.rs`
+- [ ] `snapshots.rs`, `gitflow.rs`, the rest of `connections.rs` (adding, editing and removing connections)
 - [ ] `modelicons.rs`, `suggestions.rs`
 
 ### Phase 5: interactive terminal UI
@@ -194,7 +195,7 @@ about 3 hours.
 
 ### Needs a real Windows machine (or CI): take whenever one is available
 - [ ] `tool_bash` on Windows: run `cargo test -p rusthand-runtime --test agent` with Git for Windows installed. The 11
-      tests that run a command have never run on Windows; paths, line endings and process trees are unproven there
+      tests that run a command, and 2 of `cargo test -p rusthand --test cli`, have never run on Windows; paths, line endings and process trees are unproven there
 
 ## 6. Testing strategy
 

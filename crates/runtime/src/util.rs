@@ -3,6 +3,7 @@
 use crate::pyjson::{self, Style};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -73,6 +74,43 @@ pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
             }
             done => return done,
         }
+    }
+}
+
+/// A file held against other processes. It is let go explicitly: a program that another thread is just starting has a
+/// copy of the handle for a moment, which would otherwise keep the lock past the end of this one.
+#[derive(Debug)]
+pub struct FileLock(File);
+
+impl FileLock {
+    fn open(path: &Path) -> io::Result<File> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        OpenOptions::new().create(true).append(true).open(path)
+    }
+
+    /// Wait until the file is free.
+    pub fn wait(path: &Path) -> io::Result<FileLock> {
+        let file = FileLock::open(path)?;
+        file.lock()?;
+        Ok(FileLock(file))
+    }
+
+    /// `None` when someone else has it.
+    pub fn take(path: &Path) -> io::Result<Option<FileLock>> {
+        let file = FileLock::open(path)?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(FileLock(file))),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(e)) => Err(e),
+        }
+    }
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
     }
 }
 

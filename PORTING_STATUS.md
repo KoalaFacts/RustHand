@@ -28,9 +28,10 @@ Phase 4: CLI and sessions
 - runtime `call`: retries, fallbacks, refusals, accounting
 - runtime `compaction`, `turn`: the whole loop, with a scripted model
 - cli (library `rusthand_app`): settings, services, connections (switching only), modelmetadata, context, session; tests/golden/settings.json comes from upstream
+- the `rusthand` program: `-p` (text and `--json`), `-c`, `--resume`, login/logout/status/models/skills/trust/doctor; hooks, usercommands
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 4: `main.rs` subcommands: `login`, `logout`, `status`, `models`, `check`, `doctor` (reports bash, terminal and path setup on Windows)
+- Phase 4: `check`: live check of a provider with a tiny agent run (tested against the scripted services)
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -53,6 +54,11 @@ Phase 4: CLI and sessions
 4. For Phase 8: the same Ubuntu release has `libstd-rust-1.97-dev-wasm32`.
 
 ## Conventions
+- Hold lock files with `util::FileLock` only. A plain `File` lock outlives its drop while another thread is starting a
+  program (the child has a copy of the handle until it has started).
+- A command in a test must do no harm even when the feature under test fails to stop it.
+- Different from upstream on purpose: `rusthand trust` (upstream asks in its interface only); hooks run in the same bash
+  as the model's commands; projects are read from `.rusthand/` as well as `.freehand/`.
 - Shell (owner, 2026-12-22): bash on every platform, no PowerShell fallback; most people have Git for Windows (D13).
 - The owner's reason for this version (2026-12-22): full cross-platform support. Windows, Linux and macOS are equals; a
   box is not done until its Windows build and tests have been checked (section above).
@@ -65,7 +71,8 @@ Phase 4: CLI and sessions
 
 - `tool_bash` has not run a command on Windows yet. The Windows build, clippy and 118 of 129 tests pass under Wine, but
   11 of 26 tests in `crates/runtime/tests/agent.rs` need a bash and there is none there (hiding bash on Linux fails the
-  same 11). Tests that call git skip themselves there too. To check on this computer, with Rust and Git for Windows installed: `cargo test -p rusthand-runtime --test agent`.
+  same 11). Tests that call git skip themselves there too. To check on this computer, with Rust and Git for Windows installed: `cargo test`.
+  Two tests of the program itself (`crates/cli/tests/cli.rs`) skip themselves without bash and are unproven there too.
 
 ## Run log
 - 2026-12-22: restarted from Phase 0 on a new computer; the previous computer's copy is retired. Plan and skeleton
@@ -87,3 +94,4 @@ Phase 4: CLI and sessions
 - 2026-12-22: `call_model`: done.
 - 2026-12-22: `compaction.rs` and: done.
 - 2026-12-22: `session.rs`: done.
+- 2026-12-22: `main.rs`: `-p`: done.

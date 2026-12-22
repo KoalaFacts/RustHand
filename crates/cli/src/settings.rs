@@ -7,11 +7,10 @@ use rusthand_runtime::agent::{default_config, plan_signs};
 use rusthand_runtime::auth::{self, FormError, Store};
 use rusthand_runtime::pricing::base_model;
 use rusthand_runtime::providers::{self, ANTHROPIC, CHAT, COPILOT, RESPONSES};
-use rusthand_runtime::util::{now, read_json, truthy, write_json};
+use rusthand_runtime::util::{now, read_json, truthy, write_json, FileLock};
 use rusthand_runtime::{brand, compaction, google};
 use serde_json::{json, Map, Value};
 use std::fmt;
-use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -153,11 +152,8 @@ impl Home {
     }
 
     /// Held while config.json or models.json is read, changed and written, against other processes doing the same.
-    fn lock(&self) -> io::Result<File> {
-        std::fs::create_dir_all(&self.0)?;
-        let file = OpenOptions::new().create(true).append(true).open(self.0.join("config.lock"))?;
-        file.lock()?;
-        Ok(file)
+    fn lock(&self) -> io::Result<FileLock> {
+        FileLock::wait(&self.0.join("config.lock"))
     }
 
     /// Change the settings. Fails rather than replace a file that could not be read.
