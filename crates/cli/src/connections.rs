@@ -1,6 +1,7 @@
 //! Named model connections. The flat settings remain the active connection; the others are kept as profiles under
 //! `connections`.
 
+use crate::agentcli;
 use crate::services;
 use crate::settings::{
     address, connection_settings, default_model, gateway_route, provider_of, text, Config, Home, SettingsError,
@@ -37,6 +38,9 @@ pub fn identity(config: &Config) -> (String, String, String, String, Value) {
 }
 
 pub fn label(config: &Config) -> String {
+    if let Some(cli) = agentcli::of(config) {
+        return cli.label.into();
+    }
     if provider_of(config) == COPILOT {
         return "GitHub Copilot".into();
     }
@@ -137,6 +141,24 @@ pub fn switch_provider(settings: &mut Config, name: &str, extra: &Config) -> Res
     };
     activate(settings, &id)?;
     Ok(dropped)
+}
+
+/// Make the connection a person names the one of new sessions: an agent program, a saved connection by ID or name, or a
+/// provider that needs no address. Returns its label.
+pub fn choose(settings: &mut Config, wanted: &str) -> Result<String, SettingsError> {
+    let named = |(id, p): (&String, &Value)| {
+        let name = p["name"].as_str().unwrap_or_default();
+        (id == wanted || name.eq_ignore_ascii_case(wanted)).then(|| id.clone())
+    };
+    let saved = settings.get("connections").and_then(Value::as_object).and_then(|all| all.iter().find_map(named));
+    if let Some(id) = saved {
+        activate(settings, &id)?;
+    } else if agentcli::by_id(wanted).is_some() || [RESPONSES, ANTHROPIC].contains(&wanted) {
+        switch_provider(settings, wanted, &Config::new())?;
+    } else {
+        return refuse(&format!("There is no connection '{wanted}'."));
+    }
+    Ok(label(&config_of(settings)))
 }
 
 // ---- changes a person makes --------------------------------------------------------------------------------------- //

@@ -1,6 +1,8 @@
 //! The subcommands that sign in and look around.
 
+use crate::agentcli::{self, CLIS};
 use crate::cli::{Login, Logout, Models};
+use crate::connections;
 use crate::context::git;
 use crate::services::{self, places, service, Service, SERVICES};
 use crate::settings::{address, provider_of, text, Config, Home};
@@ -267,7 +269,39 @@ pub fn status(home: &Home) -> Outcome {
     let through = if home.gateway().is_some() { " (through the gateway in config.json)" } else { "" };
     println!("Provider of new sessions: {}{through}", provider_of(&home.load_settings()));
     println!("Credentials: {}", store.path.display());
-    Ok(i32::from(account.is_none() && !found))
+    let program = agentcli::of(&home.load_settings()).and_then(|cli| cli.find());
+    Ok(i32::from(account.is_none() && !found && program.is_none()))
+}
+
+/// Pick the connection of new sessions, or show which there are.
+pub fn choose(home: &Home, wanted: Option<&str>) -> Outcome {
+    if let Some(wanted) = wanted {
+        let label = home.change_settings(|data| connections::choose(data, wanted))?;
+        println!("New sessions use {label}.");
+        if let Some(cli) = agentcli::of(&home.load_settings()).filter(|cli| cli.find().is_none()) {
+            println!("{}", cli.missing());
+        }
+        return Ok(0);
+    }
+    let settings = home.load_settings();
+    let active = provider_of(&settings);
+    for cli in &CLIS {
+        let mark = if cli.id == active { '*' } else { ' ' };
+        let found = if cli.find().is_some() { "" } else { "  (not found)" };
+        println!("{mark} {:<14} {}{found}", cli.id, cli.label);
+    }
+    let saved = settings.get("connections").and_then(Value::as_object);
+    for (id, profile) in saved.into_iter().flatten() {
+        if profile["config"].as_object().is_some_and(|c| agentcli::of(c).is_some()) {
+            continue; // listed above
+        }
+        let mark = if text(&settings, "active_connection") == Some(id) { '*' } else { ' ' };
+        println!("{mark} {id:<14} {}", profile["name"].as_str().unwrap_or_default());
+    }
+    if saved.is_none() {
+        println!("* {active:<14} {}", connections::label(&connections::config_of(&settings)));
+    }
+    Ok(0)
 }
 
 /// Why a model list could not be loaded. Only known kinds and status codes are told: what a service says can contain
@@ -307,6 +341,10 @@ pub fn models(home: &Home, args: &Models) -> Outcome {
     let name = args.provider.as_deref().unwrap_or(provider_of(&settings));
     if name == COPILOT {
         return Err(NO_COPILOT.into());
+    }
+    if let Some(cli) = agentcli::by_id(name) {
+        println!("{} has its own list of models; pass one of them with --model.", cli.label);
+        return Ok(0);
     }
     let (own_base, own_env) = address(name)?;
     // the address and the key variable set belong to the provider they were set for
@@ -410,6 +448,12 @@ pub fn doctor(home: &Home) -> Outcome {
     match problem {
         None => row(Some(true), "credentials", "configured".into()),
         Some(_) => row(Some(false), "credentials", format!("not configured — run `{COMMAND} login` or set an API key")),
+    }
+    for cli in &CLIS {
+        match cli.find() {
+            Some(path) => row(Some(true), cli.id, path.display().to_string()),
+            None => row(None, cli.id, format!("not found (no `{}` on PATH)", cli.program)),
+        }
     }
     for name in ["auth.json", "web.json"] {
         if let Some((private, detail)) = privacy(&home.0.join(name)) {

@@ -21,6 +21,18 @@ rusthand -p "What does this project do?"
 rusthand -c -p "And how is it tested?"
 ```
 
+Instead of an API you can use an agent program you have installed and signed in to. It does the work with its own
+sign-in, tools and permissions; RustHand sends the task, shows what happens and keeps the session:
+
+```
+rusthand --provider claude-code -p "What does this project do?"   # or codex, or antigravity
+rusthand -c -p "And how is it tested?"                            # goes on in the same session
+rusthand use claude-code                                          # for every new session; `rusthand use` lists them
+```
+
+RustHand never skips a program's approvals. With `-p` nobody can be asked, so what needs approval is denied, and
+RustHand says so. What is allowed is set in the program's own settings.
+
 Commands run with your own permissions. There is no sandbox.
 
 ## Licence

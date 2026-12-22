@@ -53,6 +53,16 @@ fn on_path(env: &Env, name: &str) -> Option<PathBuf> {
     path_dirs(env).into_iter().map(|dir| dir.join(name)).find(runnable)
 }
 
+/// A program on PATH. On Windows npm installs a launcher `name.cmd` rather than a program.
+pub fn find_program(name: &str) -> Option<PathBuf> {
+    let env = shellenv::current();
+    if !cfg!(windows) {
+        return on_path(&env, name);
+    }
+    let named = |dir: PathBuf| ["exe", "cmd", "bat"].map(|ending| dir.join(format!("{name}.{ending}")));
+    path_dirs(&env).into_iter().flat_map(named).find(|p| p.is_file())
+}
+
 /// Where Git for Windows' bash can be, best first: on PATH, beside the git on PATH, then where its installers put it.
 fn windows_candidates(env: &Env) -> Vec<PathBuf> {
     let dirs = path_dirs(env);

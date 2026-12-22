@@ -1,5 +1,6 @@
 //! The person's settings (config.json), the cached model lists (models.json), and the configuration a new session gets.
 
+use crate::agentcli;
 use crate::connections;
 use crate::modelmetadata::{self, clean, clean_efforts, DEFAULT_EFFORTS, LEVELS};
 use crate::services::known_window;
@@ -413,6 +414,14 @@ impl Home {
             route
         });
         let own = provider_of(&settings);
+        let wanted = text(overrides, "provider").unwrap_or(own);
+        if let Some(cli) = agentcli::by_id(wanted).filter(|_| route.is_none()) {
+            let none = Config::new();
+            let mut config = cli.config(cwd, if own == wanted { &settings } else { &none }, overrides);
+            let connection = text(&settings, "active_connection").unwrap_or("current");
+            config.insert("connection_id".into(), connection.into());
+            return Ok(config);
+        }
         let name = match &route {
             Some(route) => provider_of(route).to_string(),
             None => text(overrides, "provider").unwrap_or(own).to_string(),
@@ -457,6 +466,10 @@ impl Home {
     pub fn credentials_problem(&self, config: &Config) -> Option<String> {
         let command = brand::COMMAND;
         let name = provider_of(config);
+        if let Some(cli) = agentcli::by_id(name) {
+            // whether it is signed in, only the program itself can say
+            return cli.find().is_none().then(|| cli.missing());
+        }
         let provider = match providers::get(Some(name)) {
             Ok(provider) => provider,
             Err(why) => return Some(why),
@@ -516,6 +529,9 @@ fn object(value: Option<Value>) -> Config {
 
 /// A provider's own address and key variable.
 pub fn address(provider: &str) -> Result<(&'static str, &'static str), String> {
+    if agentcli::by_id(provider).is_some() {
+        return Ok(("", "")); // the program knows its own
+    }
     let provider = providers::get(Some(provider))?;
     Ok((provider.api_base(), provider.api_key_env()))
 }

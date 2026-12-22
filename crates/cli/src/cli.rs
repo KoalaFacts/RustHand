@@ -1,5 +1,6 @@
 //! The command line: options, subcommands, and what runs without one.
 
+use crate::agentcli::{self, CLIS};
 use crate::check;
 use crate::commands;
 use crate::headless::{self, Print};
@@ -15,6 +16,10 @@ use rusthand_runtime::providers::NAMES;
 
 fn sign_ins() -> PossibleValuesParser {
     PossibleValuesParser::new(["chatgpt", "copilot"].into_iter().chain(SERVICES.iter().map(|s| s.id)))
+}
+
+fn connections() -> PossibleValuesParser {
+    PossibleValuesParser::new(NAMES.into_iter().chain(CLIS.iter().map(|c| c.id)))
 }
 
 /// An agent harness that leaves the decisions to the model. Run without a command for an interactive session in the
@@ -41,8 +46,9 @@ pub struct Cli {
     /// Reasoning effort for this session, among those the model takes (none: thinking off)
     #[arg(long, value_parser = PossibleValuesParser::new(LEVELS))]
     effort: Option<String>,
-    /// The model API: OpenAI Responses (the default), OpenAI-compatible Chat Completions (with --api-base), Anthropic
-    #[arg(long, value_parser = PossibleValuesParser::new(NAMES))]
+    /// The model API: OpenAI Responses (the default), OpenAI-compatible Chat Completions (with --api-base), Anthropic;
+    /// or a program on this computer that does the work with its own sign-in: Claude Code, Codex, Antigravity
+    #[arg(long, value_parser = connections())]
     provider: Option<String>,
     /// API base URL, e.g. https://openrouter.ai/api/v1 for --provider openai-chat
     #[arg(long, value_name = "URL")]
@@ -65,6 +71,9 @@ enum Command {
     Logout(Logout),
     /// Show the sign-in and which API keys are there
     Status,
+    /// Choose what new sessions use: `use claude-code`, `use codex`, `use antigravity`, or a saved connection. Without
+    /// a name, list them
+    Use(Use),
     /// List the models you can use, or sync prices and context windows
     Models(Models),
     /// List, export or delete sessions
@@ -126,6 +135,12 @@ pub struct Logout {
     /// Remove the key saved under this variable's name
     #[arg(long, value_name = "NAME")]
     pub key_env: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct Use {
+    /// A connection's ID or name
+    pub connection: Option<String>,
 }
 
 #[derive(Debug, Args)]
@@ -246,6 +261,7 @@ fn run(cli: Cli, home: &Home) -> commands::Outcome {
         Some(Command::Login(args)) => return commands::login(home, &args),
         Some(Command::Logout(args)) => return commands::logout(home, &args),
         Some(Command::Status) => return commands::status(home),
+        Some(Command::Use(args)) => return commands::choose(home, args.connection.as_deref()),
         Some(Command::Models(args)) => return commands::models(home, &args),
         Some(Command::Sessions(args)) => return manage::sessions(home, &args),
         Some(Command::Trace(args)) => return manage::trace(home, &args),
@@ -277,7 +293,14 @@ fn run(cli: Cli, home: &Home) -> commands::Outcome {
         );
         return Ok(2);
     }
-    if let Some(effort) = cli.effort.as_deref().filter(|_| !cli.cont && cli.resume.is_none()) {
+    let program = cli.provider.as_deref().and_then(agentcli::by_id);
+    if let Some(program) = program.filter(|_| cli.api_base.is_some() || cli.api_key_env.is_some()) {
+        eprintln!("{} uses its own address and sign-in: leave out --api-base and --api-key-env.", program.label);
+        return Ok(2);
+    }
+    // a program checks what its own model takes
+    let own = program.is_some() || cli.provider.is_none() && agentcli::of(&home.load_settings()).is_some();
+    if let Some(effort) = cli.effort.as_deref().filter(|_| !cli.cont && cli.resume.is_none() && !own) {
         let mut probe = overrides.clone();
         probe.shift_remove("reasoning_effort");
         let config = home.new_config(&cwd, false, &probe)?;
