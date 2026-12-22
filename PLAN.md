@@ -108,7 +108,7 @@ about 3 hours.
 ### Phase 0: foundations
 - [x] Copy `prompt.md`, `model-metadata.json`, `model-icons.json` and their licence files into `crates/cli/assets/`
 - [x] `util.rs`, `pricing.rs`, `tools.rs` with unit tests; `assets` byte-compared against upstream in a test
-- [ ] Add `rust-toolchain.toml` (with targets `x86_64-pc-windows-gnu`, `x86_64-pc-windows-msvc`), `rustfmt.toml`
+- [x] Add `rust-toolchain.toml` (with targets `x86_64-pc-windows-gnu`, `x86_64-pc-windows-msvc`), `rustfmt.toml`
       (120 columns), clippy config, `.gitattributes` (LF in the repo), and a GitHub Actions workflow with a
       Windows, Linux and macOS matrix, ready for when the repository is pushed
 
