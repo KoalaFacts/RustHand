@@ -35,6 +35,9 @@ Phase 5: interactive terminal UI
 - `gitflow` (commit, push, pull request page, worktrees, merge back), `connections` (add, edit, remove, models, picker)
 - `modelicons` (checked against upstream for 580 names), `suggestions`. Rebuilding model-icons.json from its sources belongs to xtask (Phase 10)
 - `inputs` (completion, history, images named in a message, `!command`) and `clipboard` (PNG or bitmap on Windows, osascript, wl-paste, xclip). Reading a real clipboard has not been tried on any system; only the bitmap conversion is tested
+- `agentcli` (not upstream, D16): Claude Code, Codex and Antigravity as connections, for `-p`, `--json`, `-c` and
+  `--resume`; `use`, `doctor`. Tried live on Windows on 2026-12-22 with Claude Code 2.1.354, Codex 0.179.0 and
+  Antigravity 1.6.1. The tests use scripts in their place
 
 ## Next (first unticked box in PLAN.md section 5)
 - Phase 5: Line editor: keys, paste, attached images, the completion menu (`tui.InputArea`, `ui.py`)
@@ -47,6 +50,10 @@ Phase 5: interactive terminal UI
   ureq's default `aws-lc-rs` (a large C library that needs CMake and NASM on Windows). A pure-Rust provider exists
   (`rustls-rustcrypto`, still a 0.1 pre-release): the owner may prefer it; it is one line in `runtime/src/net.rs`.
   rustls 0.23.49 marks `ring` deprecated because it has no post-quantum key exchange, so a later rustls may drop it.
+
+- `agentcli`: Codex reports what its sandbox blocked only as a failed command, so RustHand cannot call that a denial.
+  Codex refuses to work outside a Git repository (`--skip-git-repo-check` is not passed). Antigravity's `ERROR` step
+  state and `denied_actions` are not in its documentation and may change.
 
 ## Windows, for real
 The owner's computer has Rust (stable, MSVC) and Git for Windows. With the owner's agreement the run of 2026-12-22 ran

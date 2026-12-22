@@ -62,6 +62,7 @@ Python and no hand-written JavaScript: the agent, the CLI, the web interface and
 | D13 | The `bash` tool on Windows | The tool keeps its name and its exact description. On Windows it runs Git for Windows' `bash.exe` (found on PATH, then under Program Files); `rusthand doctor` says which bash is used and how to install one | The model must see the same tool everywhere; Git Bash is what Windows developers already have |
 | D14 | Process control | Unix: process groups and signals via `rustix`. Windows: Job Objects and `CTRL_BREAK` via `windows-sys`. One `proc` module hides the difference | Cancelling a command must kill its whole tree on every platform |
 | D15 | Paths and files | `std::path` everywhere, never string joins with `/`; data directory from `dirs` (`%USERPROFILE%\.rusthand` on Windows); atomic writes that work on Windows (write then `ReplaceFileW` semantics via `std::fs::rename`) | Windows path and file-locking rules differ from Unix |
+| D16 | Agent programs as connections (not upstream; owner, 2026-12-22) | `claude-code`, `codex` and `antigravity` are values of `provider`. RustHand runs the unmodified program (`agentcli/`), which keeps its own sign-in, prompt, tools and permissions; its credentials are never read and no flag that skips approvals or the sandbox is passed | Each runs its own agent loop, so it is not a `Provider`; the session, journal and exports are RustHand's |
 
 ## 4. Workspace layout
 

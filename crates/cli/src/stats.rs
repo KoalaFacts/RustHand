@@ -5,6 +5,7 @@
 //! once per message and request ID (input excludes cache reads and writes, which are added here). Costs are estimates
 //! at API prices; models without a price are counted but not priced.
 
+use crate::agentcli::{self, Kind};
 use crate::commands::Outcome;
 use crate::settings::Home;
 use rusthand_runtime::brand::user_home;
@@ -59,6 +60,10 @@ fn count(v: &Value) -> i64 {
 fn own(home: &Home, since: f64, by: &mut ByModel) {
     for s in home.all_sessions().into_iter().filter(|s| s.updated >= since) {
         let config = read_json(&s.path.join("config.json")).ok().flatten().unwrap_or_default();
+        let cli = config["provider"].as_str().and_then(agentcli::by_id);
+        if cli.is_some_and(|cli| cli.kind != Kind::Antigravity) {
+            continue; // counted from the program's own logs
+        }
         let used = Use {
             calls: count(&s.meta["model_calls"]),
             input: count(&s.meta["input_tokens"]),

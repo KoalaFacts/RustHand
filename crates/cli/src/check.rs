@@ -1,6 +1,7 @@
 //! `rusthand check`: a live check of a provider or the ChatGPT sign-in. The model list, then a tiny agent run that
 //! streams, calls bash, carries reasoning and harness notes across requests, and finishes.
 
+use crate::agentcli;
 use crate::assets::PROMPT;
 use crate::cli::Check;
 use crate::commands::{discovery_error, Outcome};
@@ -8,7 +9,7 @@ use crate::services::{self, service};
 use crate::settings::{address, provider_of, text, Config, Home, DEFAULT_MODEL};
 use rusthand_runtime::agent::Agent;
 use rusthand_runtime::auth::{api_key, USAGE_URL};
-use rusthand_runtime::brand::{make_private, user_agent, VERSION};
+use rusthand_runtime::brand::{make_private, user_agent, COMMAND, VERSION};
 use rusthand_runtime::errors::CallError;
 use rusthand_runtime::http::{send, Request};
 use rusthand_runtime::pyjson::dumps;
@@ -69,6 +70,10 @@ pub fn run(home: &Home, args: &Check) -> Outcome {
         }
     }
     let mut cfg = home.new_config(&std::env::current_dir()?, false, &overrides)?;
+    if let Some(cli) = agentcli::of(&cfg) {
+        eprintln!("{} makes its own model calls; try it with `{COMMAND} -p \"Say hello\"`.", cli.label);
+        return Ok(2);
+    }
     if let Some(problem) = home.credentials_problem(&cfg) {
         eprintln!("{problem}");
         return Ok(1);
