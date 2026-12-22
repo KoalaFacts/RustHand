@@ -137,14 +137,14 @@ about 3 hours.
 - [x] `session.rs`: session directory, context block, AGENTS.md loading, skills listing
 - [x] `main.rs`: `-p`, `--json`, `-c`, `--resume`; subcommands `login`, `logout`, `status`, `models`, `skills`, `trust`,
       `doctor` (reports bash, terminal and path setup on Windows); `hooks.rs`, `usercommands.rs`
-- [ ] `check`: live check of a provider with a tiny agent run (tested against the scripted services)
-- [ ] `sessions`, `trace`, `export` (with a session's automatic title and its Markdown export), `gc`, `stats`, `meter`, `limits`
+- [x] `check`: live check of a provider with a tiny agent run (tested against the scripted services)
+- [x] `sessions`, `trace`, `export` (with a session's automatic title and its Markdown export), `gc`, `stats`, `limits`
 - [ ] `snapshots.rs`, `gitflow.rs`, the rest of `connections.rs` (adding, editing and removing connections)
 - [ ] `modelicons.rs`, `suggestions.rs`
 
 ### Phase 5: interactive terminal UI
 - [ ] Input layer: line editor, paste, image attachment, slash commands (`inputs.py`)
-- [ ] Renderer: Markdown, diffs, tool output folding, themes (`style.py`, `terminal_theme.py`)
+- [ ] Renderer: the context bar and its animation (`meter.py`), Markdown, diffs, tool output folding, themes (`style.py`, `terminal_theme.py`)
 - [ ] REPL loop: steering, queueing, interrupt, resume (`ui.py`; split as needed)
 - [ ] Full-screen mode (`tui.py`), tested with a pseudo-terminal driver (port of `pty_driver.py`; ConPTY on Windows
       via `portable-pty`)
@@ -193,9 +193,8 @@ about 3 hours.
 
 **Milestone M5: 0.1.4 parity, tagged `v0.1.4-rs.1`.**
 
-### Needs a real Windows machine (or CI): take whenever one is available
-- [ ] `tool_bash` on Windows: run `cargo test -p rusthand-runtime --test agent` with Git for Windows installed. The 11
-      tests that run a command, and 2 of `cargo test -p rusthand --test cli`, have never run on Windows; paths, line endings and process trees are unproven there
+### Checked on a real Windows machine
+- [x] `tool_bash` on Windows: the whole test suite with Git for Windows (2026-12-22, 215 tests)
 
 ## 6. Testing strategy
 

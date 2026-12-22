@@ -268,8 +268,8 @@ mod tests {
         let (socket, peer) = pair(None);
         let closer = socket.clone();
         later(move || closer.close());
-        // the peer reads nothing, so this fills every buffer and has to wait
-        assert!(socket.write_all(&vec![0; 64 << 20], long).is_err());
+        // the peer reads nothing, so this fills every buffer and has to wait (Windows takes in one whole write first)
+        assert!((0..8).any(|_| socket.write_all(&vec![0; 16 << 20], long).is_err()));
         drop(peer);
         let (socket, peer) = pair(None);
         drop(peer);

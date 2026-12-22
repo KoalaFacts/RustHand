@@ -217,6 +217,11 @@ impl Agent {
         error
     }
 
+    /// One model call with the conversation as it is, outside a turn.
+    pub fn ask(&mut self) -> Result<Reply, CallError> {
+        self.call_model(None)
+    }
+
     /// Call the model with the conversation, or with a request of its own. The error is the one the turn ends with.
     pub(crate) fn call_model(&mut self, request: Option<&Request>) -> Result<Reply, CallError> {
         let (mut force_refresh, mut refreshed) = (false, false);

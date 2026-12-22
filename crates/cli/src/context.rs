@@ -43,6 +43,10 @@ pub fn same_folder(a: &str, b: &str) -> bool {
 /// A repository's own .git/config can name a command (core.fsmonitor) that `git status` would run: it is turned off,
 /// or looking at a folder nobody has trusted yet would run code from it.
 pub fn git(cwd: &Path, args: &[&str]) -> Option<String> {
+    git_within(cwd, args, GIT_TIMEOUT)
+}
+
+pub fn git_within(cwd: &Path, args: &[&str], limit: Duration) -> Option<String> {
     let mut command = Command::new("git");
     command.args(["-c", "core.fsmonitor=false"]).args(args).current_dir(cwd);
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
@@ -52,7 +56,7 @@ pub fn git(cwd: &Path, args: &[&str]) -> Option<String> {
         let mut raw = Vec::new();
         out.read_to_end(&mut raw).map(|_| raw)
     });
-    match tree.wait(Some(GIT_TIMEOUT)) {
+    match tree.wait(Some(limit)) {
         Ok(Some(status)) if status.success() => {}
         Ok(Some(_)) => return None,
         _ => {

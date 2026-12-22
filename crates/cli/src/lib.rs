@@ -2,15 +2,21 @@
 //! A pure Rust port of microsoft/FreeHand's `src/freehand/`. See PLAN.md.
 
 pub mod assets;
+pub mod check;
 pub mod cli;
 pub mod commands;
 pub mod connections;
 pub mod context;
+pub mod export;
 pub mod headless;
 pub mod hooks;
+pub mod limits;
+pub mod manage;
 pub mod modelmetadata;
 pub mod services;
 pub mod session;
 pub mod settings;
+pub mod stats;
 pub mod terminal;
+pub mod titles;
 pub mod usercommands;

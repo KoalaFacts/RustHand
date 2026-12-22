@@ -4,13 +4,14 @@
 mod common;
 
 use common::auth::{signed_in_store, FakeAuth};
-use common::providers::FakeResponses;
+use common::providers::{FakeResponses, Output};
 use common::server::Server;
 use common::{call, say};
 use rusthand_app::settings::{Config, Home};
+use rusthand_app::titles::auto_title;
 use rusthand_runtime::providers::{ANTHROPIC, CHAT};
 use rusthand_runtime::shell::find_bash;
-use rusthand_runtime::util::read_json;
+use rusthand_runtime::util::{read_json, write_json};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::PathBuf;
@@ -419,4 +420,171 @@ fn an_interrupt_ends_the_turn_and_keeps_the_session() {
     assert_eq!(done.status.code(), Some(130), "{}", String::from_utf8_lossy(&done.stderr));
     let dir = std::fs::read_dir(p.home.sessions_dir()).unwrap().next().unwrap().unwrap().path();
     assert_eq!(info(&dir).unwrap().meta["status"], "interrupted");
+}
+
+// ---- kept sessions ------------------------------------------------------------------------------------------------- //
+#[test]
+fn sessions_are_listed_exported_traced_and_deleted() {
+    let srv = FakeResponses::new([vec![call("bash", 1, json!({"command": "exit 3"}))], vec![say("**done**")]]);
+    let p = Place::at(&srv.url);
+    assert!(p.run(&["sessions"]).out.contains("No sessions here yet."));
+    assert!(p.run(&["trace"]).err.contains("No session here yet"));
+    assert_eq!(p.run(&["-p", "Count the files"]).code, 0);
+    let id = p.home.all_sessions()[0].id();
+    let listed = p.run(&["sessions"]).out;
+    assert!(listed.starts_with(&id) && listed.contains("2 calls") && listed.contains("Count the files"), "{listed}");
+    let text = p.run(&["sessions", "export", &id[..12]]).out;
+    assert!(text.starts_with("# Count the files\n") && text.contains("## Model\n\n**done**"), "{text}");
+    let saved = p.run(&["sessions", "export", &id, "-o", "page.html"]);
+    assert!(saved.out.contains("Exported to page.html"), "{}", saved.err);
+    let page = std::fs::read_to_string(p.work.join("page.html")).unwrap();
+    assert!(page.starts_with("<!doctype html>") && page.contains("<strong>done</strong>"));
+
+    let trace = p.run(&["trace"]).out;
+    assert!(trace.contains("2 requests (0 failed)") && trace.contains("ok · 1,000 in, 50 out"), "{trace}");
+    assert!(p.run(&["trace", "--verify"]).out.contains("2 of 2 requests rebuild exactly as sent"));
+    let second: Value = serde_json::from_str(&p.run(&["trace", "--request", "2"]).out).unwrap();
+    assert_eq!(second, srv.bodies()[1]);
+    assert!(p.run(&["trace", "--request", "9"]).err.contains("this session has 1 to 2"));
+
+    let asked = p.run(&["sessions", "rm", &id]);
+    assert!(asked.code == 1 && asked.err.contains("--yes"));
+    assert!(p.run(&["sessions", "rm", &id, "--yes"]).out.contains("Deleted"));
+    assert!(p.home.all_sessions().is_empty() && !p.home.0.join("trace").join(&id).exists());
+}
+
+#[test]
+fn a_session_is_named_by_its_model_unless_the_person_did() {
+    let title = say("Title: \"Counting files.\"");
+    let srv = FakeResponses::new([vec![say("ready")], vec![say("The answer.")], vec![title]]);
+    let p = Place::at(&srv.url);
+    assert_eq!(p.run(&["-p", "hello"]).code, 0);
+    assert_eq!(p.run(&["-c", "-p", "Count the files"]).code, 0);
+    let dir = p.home.all_sessions()[0].path.clone();
+    p.home.save_setting("session_titles", "off".into()).unwrap();
+    assert_eq!(auto_title(&p.home, &dir), None);
+    p.home.save_setting("session_titles", "auto".into()).unwrap();
+    write_json(&dir.join("config.json"), &{
+        let mut cfg = read_json(&dir.join("config.json")).unwrap().unwrap();
+        cfg["auth"] = "none".into();
+        cfg
+    })
+    .unwrap();
+    assert_eq!(auto_title(&p.home, &dir).as_deref(), Some("Counting files"));
+    assert_eq!(p.home.all_sessions()[0].title, "Counting files");
+    let asked = users(&srv.bodies()[2]);
+    assert_eq!(asked, ["The person wrote:\nCount the files\n\nThe reply began:\nready"]);
+    assert_eq!(auto_title(&p.home, &dir), None); // it has a name
+    assert_eq!(srv.bodies().len(), 3);
+}
+
+/// Make a file or folder look last changed `days` ago.
+fn age(path: &std::path::Path, days: u64) {
+    let at = std::time::SystemTime::now() - std::time::Duration::from_secs(days * 86400);
+    let times = std::fs::FileTimes::new().set_modified(at);
+    let mut open = std::fs::File::options();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        open.write(true).custom_flags(0x0200_0000); // FILE_FLAG_BACKUP_SEMANTICS: folders too
+    }
+    #[cfg(unix)]
+    open.read(true);
+    open.open(path).unwrap().set_times(times).unwrap();
+}
+
+#[test]
+fn gc_removes_what_is_old_and_keeps_what_can_still_be_wanted() {
+    let p = place();
+    let at = |parts: &[&str]| parts.iter().fold(p.home.0.clone(), |path, part| path.join(part));
+    let folder = |parts: &[&str]| {
+        std::fs::create_dir_all(at(parts)).unwrap();
+        at(parts)
+    };
+    assert!(p.run(&["gc"]).out.contains("Nothing to clean (threshold: 30 days)."));
+    let (gone, recent) = (folder(&["trash", "old"]), folder(&["trash", "20261201-000000-abcdef-1764547200"]));
+    std::fs::write(gone.join(".trashed-at"), "").unwrap();
+    age(&gone.join(".trashed-at"), 40);
+    let orphan = folder(&["trace", "nobody"]);
+    let kept_trace = folder(&["trace", "20261201-000000-abcdef"]);
+    let (stale, unplugged) = (folder(&["snapshots", "stale"]), folder(&["snapshots", "usb"]));
+    for repo in [&stale, &unplugged] {
+        std::fs::write(repo.join("workdir"), "/does/not/exist\n").unwrap();
+    }
+    age(&stale, 40);
+    std::fs::write(at(&["web.log.1"]), "old log\n").unwrap();
+    let session = p.home.create(Default::default()).unwrap();
+    std::fs::create_dir_all(session.join("log").join("outputs")).unwrap();
+    std::fs::write(session.join("log").join("outputs").join("t.txt"), "x").unwrap();
+    std::fs::create_dir_all(session.join(".state")).unwrap();
+    std::fs::write(session.join(".state").join("meta.json"), "{}").unwrap();
+    age(&session.join(".state").join("meta.json"), 40);
+    let old = [gone, orphan, stale, at(&["web.log.1"]), session.join("log").join("outputs")];
+    let dry = p.run(&["gc", "--dry-run"]);
+    assert_eq!((dry.out.matches("would remove").count(), dry.out.contains("Would free")), (5, true), "{}", dry.out);
+    assert!(old.iter().all(|path| path.exists()));
+    let ran = p.run(&["gc"]);
+    assert!(ran.out.contains("Freed") && !ran.out.contains("could not"), "{}", ran.out);
+    assert!(old.iter().all(|path| !path.exists()));
+    assert!([recent, kept_trace, unplugged, session.join("session.json")].iter().all(|path| path.exists()));
+}
+
+#[test]
+fn stats_add_up_every_tools_log_once() {
+    let srv = FakeResponses::new([vec![say("hi")]]);
+    let mut p = Place::at(&srv.url);
+    let user = p.home.0.parent().unwrap().join("user");
+    for name in ["HOME", "USERPROFILE"] {
+        p.env.push((name, user.to_string_lossy().into_owned()));
+    }
+    assert_eq!(p.run(&["-p", "hi"]).code, 0);
+    let codex = [
+        json!({"type": "turn_context", "payload": {"model": "gpt-6-sol"}}),
+        json!({"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 1}}}}),
+        json!({"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage":
+            {"input_tokens": 2_000_000, "cached_input_tokens": 1_000_000, "output_tokens": 5000}}}}),
+    ];
+    let lines = |events: &[Value]| events.iter().map(|e| e.to_string() + "\n").collect::<String>();
+    p.write(user.join(".codex/sessions/2026/12/22/rollout-1.jsonl"), &lines(&codex));
+    p.write(user.join(".codex/sessions/2026/12/22/other.jsonl"), &lines(&codex));
+    let said = json!({"type": "assistant", "requestId": "r", "message": {"id": "m", "model": "nobody-knows", "usage":
+        {"input_tokens": 10, "cache_read_input_tokens": 20, "cache_creation_input_tokens": 30, "output_tokens": 4}}});
+    p.write(user.join(".claude/projects/x/s.jsonl"), &(lines(&[said.clone(), said]) + "not json\n"));
+    let ran = p.run(&["stats", "--by-model"]);
+    let row = |name: &str| {
+        let line = ran.out.lines().find(|l| l.starts_with(name)).unwrap_or_else(|| panic!("{}{}", ran.out, ran.err));
+        line.split_whitespace().map(String::from).collect::<Vec<_>>()
+    };
+    let own = p.run(&["stats", "--days", "0.5"]);
+    assert!(own.out.contains("in the last 0.5 days") && own.out.contains("RustHand "), "{}", own.out);
+    assert_eq!(row("Codex · gpt-6-sol")[3..8], ["1", "2", "2.00M", "50%", "0.005M"]);
+    let claude = row("Claude Code · nobody-knows");
+    assert_eq!((claude[4].as_str(), claude[5].as_str()), ("1", "1"));
+    assert!(ran.out.contains("$0.00 + unpriced"), "{}", ran.out);
+}
+
+#[test]
+fn check_runs_a_tiny_session_and_says_what_works() {
+    if find_bash().is_none() {
+        return eprintln!("skipped: no bash");
+    }
+    let command = json!({"command": "echo rusthand-check && cat check_token.txt"});
+    let srv = FakeResponses::new([
+        Output::Error(404, json!({"error": "no list"})),
+        vec![call("bash", 1, command)].into(),
+        vec![say("rusthand-check ok")].into(),
+    ]);
+    let p = Place::at(&srv.url);
+    let ran = p.run(&["check", "--model", "tiny"]);
+    assert!(ran.code == 0 && ran.out.contains("All checks passed."), "{}{}", ran.out, ran.err);
+    assert!(
+        ran.out.contains("✓ function tool call (bash) accepted and executed")
+            && ran.out.contains("model for the run: tiny")
+    );
+    assert!(p.home.all_sessions().is_empty());
+    let refused = p.run(&["check", "azure"]);
+    assert!(refused.code == 2 && refused.err.contains("Pass --api-base"));
+    let down =
+        place().run(&["check", "--provider", "openai-chat", "--api-base", "http://127.0.0.1:1/v1", "--model", "m"]);
+    assert!(down.out.contains("model list skipped"), "{}{}", down.out, down.err);
 }

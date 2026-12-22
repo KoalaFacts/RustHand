@@ -24,14 +24,16 @@ Phase 4: CLI and sessions
 - providers: Claude Messages API and Vertex AI (own streaming client; wire format checked against the Python SDK). Bedrock and Azure need nothing of their own here: they are addresses and keys, set by `login` in Phase 4
 - providers: transcript conversion; tests/golden/providers.json holds 299 cases generated from upstream
 - runtime `agent`, `control`, `link`: agent state, settings, transcript, meta
-- runtime `shell`, `bash`: finding bash, running commands (commands on Windows unproven, see Open issues)
+- runtime `shell`, `bash`: finding bash, running commands 
 - runtime `call`: retries, fallbacks, refusals, accounting
 - runtime `compaction`, `turn`: the whole loop, with a scripted model
 - cli (library `rusthand_app`): settings, services, connections (switching only), modelmetadata, context, session; tests/golden/settings.json comes from upstream
 - the `rusthand` program: `-p` (text and `--json`), `-c`, `--resume`, login/logout/status/models/skills/trust/doctor; hooks, usercommands
+- `check`: model list, a tiny agent run, reasoning round trip (the last only with a ChatGPT sign-in, so not yet tried live)
+- `sessions`, `trace`, `stats`, `gc`; export (timeline, Markdown, HTML), automatic titles, `limits` (used by the web interface later); compared with upstream in tests/golden/export.json
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 4: `check`: live check of a provider with a tiny agent run (tested against the scripted services)
+- Phase 4: `snapshots.rs`, `gitflow.rs`, the rest of `connections.rs` (adding, editing and removing connections)
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -41,6 +43,14 @@ Phase 4: CLI and sessions
   ureq's default `aws-lc-rs` (a large C library that needs CMake and NASM on Windows). A pure-Rust provider exists
   (`rustls-rustcrypto`, still a 0.1 pre-release): the owner may prefer it; it is one line in `runtime/src/net.rs`.
   rustls 0.23.49 marks `ring` deprecated because it has no post-quantum key exchange, so a later rustls may drop it.
+
+## Windows, for real
+The owner's computer has Rust (stable, MSVC) and Git for Windows. With the owner's agreement the run of 2026-12-22 ran
+the tests there, in this folder: `cargo +stable test --locked --workspace` (`+stable` keeps rustup from installing the
+pinned toolchain; output goes to `target/`, which Git ignores). This found what Wine had passed: a file opened to append
+cannot be locked on Windows, so no session, setting or sign-in worked there. Wine is a first look, not a proof: run the
+tests natively, or have the owner do it, before calling anything done that touches files, processes or sockets.
+The first `bash` on PATH there is the WSL launcher in System32, which `shell::find_bash` passes over.
 
 ## Windows check without rustup (cloud container, Ubuntu 24.04, Rust 1.97.0)
 1. `apt-get update && apt-get download rust-1.97-src && apt-get install gcc-mingw-w64-x86-64 wine64 wine`; unpack the
@@ -69,11 +79,6 @@ Phase 4: CLI and sessions
   `TcpStream` read that a person may want to interrupt.
 - JSON that is sent, stored or hashed goes through `pyjson`, never `serde_json::to_string`.
 
-- `tool_bash` has not run a command on Windows yet. The Windows build, clippy and 118 of 129 tests pass under Wine, but
-  11 of 26 tests in `crates/runtime/tests/agent.rs` need a bash and there is none there (hiding bash on Linux fails the
-  same 11). Tests that call git skip themselves there too. To check on this computer, with Rust and Git for Windows installed: `cargo test`.
-  Two tests of the program itself (`crates/cli/tests/cli.rs`) skip themselves without bash and are unproven there too.
-
 ## Run log
 - 2026-12-22: restarted from Phase 0 on a new computer; the previous computer's copy is retired. Plan and skeleton
   rebuilt from the original planning conversation.
@@ -95,3 +100,5 @@ Phase 4: CLI and sessions
 - 2026-12-22: `compaction.rs` and: done.
 - 2026-12-22: `session.rs`: done.
 - 2026-12-22: `main.rs`: `-p`: done.
+- 2026-12-22: `check`: done.
+- 2026-12-22: `sessions`, `trace`: done.

@@ -3,6 +3,7 @@
 
 use rusthand_app::connections::switch_provider;
 use rusthand_app::context::front_matter;
+use rusthand_app::export;
 use rusthand_app::session::clip_title;
 use rusthand_app::settings::{fit_effort, Config, Home};
 use rusthand_runtime::util::write_json;
@@ -67,4 +68,62 @@ fn small_helpers_answer_as_upstreams() {
     for (model, want) in all["metadata"].as_object().unwrap() {
         assert_eq!(&Value::Object(Home(dir.path().into()).model_metadata(model)), want, "{model}");
     }
+}
+
+#[test]
+fn a_session_is_exported_as_upstream_does() {
+    let golden: Value = serde_json::from_str(include_str!("golden/export.json")).unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("sessions").join(golden["session"]["id"].as_str().unwrap());
+    let place = dir.to_string_lossy().into_owned();
+    for folder in ["log", ".state"] {
+        std::fs::create_dir_all(dir.join(folder)).unwrap();
+    }
+    for (name, text) in golden["files"].as_object().unwrap() {
+        std::fs::write(dir.join(name), text.as_str().unwrap()).unwrap();
+    }
+    let mut journal = String::new();
+    for event in golden["journal"].as_array().unwrap() {
+        let mut event = event.clone();
+        if let Some(name) = event["output"].as_str().and_then(|o| o.strip_prefix("@DIR@/")).map(String::from) {
+            event["output"] = dir.join(name).to_string_lossy().into();
+        }
+        journal += &(event.to_string() + "\n");
+    }
+    std::fs::write(dir.join("log").join("journal.jsonl"), journal + "not json\n").unwrap();
+    for (name, part) in [
+        ("transcript.json", "transcript"),
+        ("session.json", "session"),
+        ("config.json", "config"),
+        (".state/meta.json", "meta"),
+    ] {
+        write_json(&dir.join(name), &golden[part]).unwrap();
+    }
+    let mut got = export::timeline(&dir);
+    for entry in &mut got {
+        if let Some(path) = entry["result"]["output"].as_str().map(|p| p.replace(&place, "@DIR@").replace('\\', "/")) {
+            entry["result"]["output"] = path.into();
+        }
+    }
+    let want = golden["timeline"].as_array().unwrap();
+    for (i, (got, want)) in got.iter().zip(want).enumerate() {
+        assert_eq!(got, want, "entry {i}");
+    }
+    assert_eq!(got.len(), want.len());
+    let same_lines = |got: &str, want: &Value| {
+        let want = want.as_str().unwrap();
+        for (i, (got, want)) in got.lines().zip(want.lines()).enumerate() {
+            assert_eq!(got, want, "line {}", i + 1);
+        }
+        assert_eq!(got.lines().count(), want.lines().count());
+    };
+    same_lines(&export::markdown(&dir), &golden["markdown"]);
+    let page = export::html(&dir);
+    let page = &page[page.find("</style>").unwrap()..];
+    let (body, end) = page.split_once("<footer>").unwrap();
+    let (want, want_end) = golden["html"].as_str().unwrap().split_once("<footer>").unwrap();
+    // one entry a line, and tags apart, so that a difference is easy to see
+    let apart = |html: &str| html.replace("><", ">\n<");
+    same_lines(&apart(body), &apart(want).into());
+    assert_eq!(end.rsplit("session ").next(), want_end.rsplit("session ").next());
 }

@@ -23,6 +23,12 @@ pub fn local_time(format: &str) -> String {
     chrono::Local::now().format(format).to_string()
 }
 
+/// A time (seconds since the epoch) where the person is, in `strftime` format.
+pub fn local_time_at(at: f64, format: &str) -> String {
+    let utc = chrono::DateTime::from_timestamp(at as i64, 0).unwrap_or_default();
+    utc.with_timezone(&chrono::Local).format(format).to_string()
+}
+
 /// The SHA-256 of `data` in lowercase hex.
 pub fn sha(data: &[u8]) -> String {
     hex(&Sha256::digest(data))
@@ -87,7 +93,8 @@ impl FileLock {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        OpenOptions::new().create(true).append(true).open(path)
+        // Windows locks only a file opened to read or write; opened to append, the lock is refused.
+        OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)
     }
 
     /// Wait until the file is free.

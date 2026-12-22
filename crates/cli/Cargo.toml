@@ -13,8 +13,10 @@ name = "rusthand"
 path = "src/main.rs"
 
 [dependencies]
+base64.workspace = true
 clap.workspace = true
 ctrlc.workspace = true
+pulldown-cmark.workspace = true
 regex.workspace = true
 rusthand-runtime.workspace = true
 serde_json.workspace = true
@@ -31,6 +33,5 @@ windows-sys = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
-base64.workspace = true
 sha1.workspace = true
 tempfile.workspace = true

@@ -1,10 +1,13 @@
 //! The command line: options, subcommands, and what runs without one.
 
+use crate::check;
 use crate::commands;
 use crate::headless::{self, Print};
+use crate::manage;
 use crate::modelmetadata::LEVELS;
 use crate::services::SERVICES;
 use crate::settings::{Config, Home};
+use crate::stats;
 use clap::builder::PossibleValuesParser;
 use clap::{Args, Parser, Subcommand};
 use rusthand_runtime::auth::DEFAULT_PORT;
@@ -64,6 +67,16 @@ enum Command {
     Status,
     /// List the models you can use, or sync prices and context windows
     Models(Models),
+    /// List, export or delete sessions
+    Sessions(Sessions),
+    /// What each model call of a session was sent and got back
+    Trace(Trace),
+    /// Token use: RustHand's, and that of Codex and Claude Code from their local logs
+    Stats(Stats),
+    /// Reclaim disk space in RustHand's data directory (old trash, orphan traces, snapshots)
+    Gc(Gc),
+    /// Live check of a provider or sign-in with a tiny agent run
+    Check(Check),
     /// List the skills a session here is told about
     Skills,
     /// Trust this folder: its AGENTS.md and project skills are loaded in new sessions
@@ -129,6 +142,84 @@ pub struct Models {
 }
 
 #[derive(Debug, Args)]
+pub struct Sessions {
+    #[arg(default_value = "list", value_parser = ["list", "export", "rm"])]
+    pub action: String,
+    /// Session ID (a unique prefix is enough)
+    pub id: Option<String>,
+    /// List sessions from every directory
+    #[arg(long)]
+    pub all: bool,
+    #[arg(long, default_value_t = 30)]
+    pub limit: usize,
+    /// export: write to this file instead of stdout (.html for a web page)
+    #[arg(short, long, value_name = "FILE")]
+    pub output: Option<String>,
+    /// export: a self-contained web page instead of Markdown
+    #[arg(long)]
+    pub html: bool,
+    /// rm: do not ask
+    #[arg(short, long)]
+    pub yes: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct Trace {
+    /// Session ID (a unique prefix; default: the latest session here)
+    pub id: Option<String>,
+    /// Print request N exactly as it was sent (JSON)
+    #[arg(long, value_name = "N")]
+    pub request: Option<u64>,
+    /// Rebuild every request and check it against its hash
+    #[arg(long)]
+    pub verify: bool,
+    /// --request: write to this file instead of stdout
+    #[arg(short, long, value_name = "FILE")]
+    pub output: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct Stats {
+    /// Period in days
+    #[arg(long, default_value_t = 7.0)]
+    pub days: f64,
+    /// One row per tool and model
+    #[arg(long)]
+    pub by_model: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct Gc {
+    /// Keep trash, outputs and snapshots younger than this many days
+    #[arg(long, default_value_t = 30.0)]
+    pub days: f64,
+    /// Show what would be removed without deleting anything
+    #[arg(long)]
+    pub dry_run: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct Check {
+    /// Service preset (e.g. gemini, deepseek)
+    #[arg(value_parser = PossibleValuesParser::new(SERVICES.iter().map(|s| s.id)), hide_possible_values = true)]
+    pub service: Option<String>,
+    #[arg(long, value_parser = PossibleValuesParser::new(NAMES))]
+    pub provider: Option<String>,
+    /// API base URL
+    #[arg(long, value_name = "URL")]
+    pub api_base: Option<String>,
+    /// Environment variable that holds the API key
+    #[arg(long, value_name = "NAME")]
+    pub api_key_env: Option<String>,
+    /// Model (default: the preset's, or a small one on ChatGPT)
+    #[arg(long)]
+    pub model: Option<String>,
+    /// Reasoning effort
+    #[arg(long, default_value = "low", value_parser = ["low", "medium", "high"])]
+    pub effort: String,
+}
+
+#[derive(Debug, Args)]
 pub struct Trust {
     /// Do not trust it: its AGENTS.md and project skills are left out
     #[arg(long)]
@@ -156,6 +247,11 @@ fn run(cli: Cli, home: &Home) -> commands::Outcome {
         Some(Command::Logout(args)) => return commands::logout(home, &args),
         Some(Command::Status) => return commands::status(home),
         Some(Command::Models(args)) => return commands::models(home, &args),
+        Some(Command::Sessions(args)) => return manage::sessions(home, &args),
+        Some(Command::Trace(args)) => return manage::trace(home, &args),
+        Some(Command::Stats(args)) => return stats::run(home, args.days, args.by_model),
+        Some(Command::Gc(args)) => return manage::gc(home, &args),
+        Some(Command::Check(args)) => return check::run(home, &args),
         Some(Command::Skills) => return commands::skills(home),
         Some(Command::Trust(args)) => return commands::trust(home, !args.no),
         Some(Command::Doctor) => return commands::doctor(home),
