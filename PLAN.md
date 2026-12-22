@@ -154,7 +154,7 @@ about 3 hours.
 **Milestone M2: `rusthand` is usable day to day in a terminal.**
 
 ### Phase 6: MCP and ACP
-- [ ] `mcp.rs`: stdio and HTTP/SSE transports, `mcp list/add/remove/tools/call`, daemon
+- [x] `mcp.rs`: stdio and HTTP/SSE transports, `mcp list/add/remove/tools/call`, daemon
 - [ ] `acp.rs`: ACP v1 agent over stdio
 - [ ] `acp_mcp.rs` bridge
 

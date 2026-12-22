@@ -39,9 +39,10 @@ Phase 6: MCP and ACP
 - `ui/`: `rich` (text by role, wrapped and drawn anew), `syntax`, `markdown`, `phrases`, `log` (what was printed, scrolling, search, selection), `render` (what the agent does; the activity line; replay), `changes` (the /diff view), `keys` (what a Unix terminal sends), `theme` (dark, light, or as the terminal is)
 - `ui/repl` (one thread owns the screen; keys, the agent and questions come to it as messages), `turn` (a turn in its own thread), `ask` (pickers, a line, waiting), `actions` (slash commands), `signin`, `back` (undo, rewind); tests/repl.rs drives it through a fake screen
 - `ui/screen`: the terminal (raw mode, alternate screen, colours, mouse, keyboard thread, lending it to an editor); tests/terminal.rs runs the program in a pseudo-terminal. `rusthand` alone now starts a session
+- `mcp` (stdio, HTTP and event streams, a server kept running across calls), `mcpcommands` (`rusthand mcp ...`), `/mcp`; the first message names the servers; `proc::spawn_detached`
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 6: `mcp.rs`: stdio and HTTP/SSE transports, `mcp list/add/remove/tools/call`, daemon
+- Phase 6: `acp.rs`: ACP v1 agent over stdio (needs the turns and history of `control.rs`)
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -62,8 +63,8 @@ Phase 6: MCP and ACP
   in Windows Terminal (typing, a paste of several lines, the wheel and a drag, Alt-V with a screenshot, Ctrl-G).
 - On Windows the palette follows the setting and $COLORFGBG only: `crossterm` reads the console there and passes no
   reports on (`ui/theme.rs` follows a Unix terminal's background as it changes).
-- Different from upstream on purpose: the welcome is text only (the drawn f is FreeHand's logo); `/mcp` says it is not there
-  yet; the session does not take up a new context window that a refreshed model list gives it; the list of models is
+- Different from upstream on purpose: the welcome is text only (the drawn f is FreeHand's logo); a persistent
+  MCP server is reached over 127.0.0.1 with a secret kept in the person's folder, not over a Unix socket; the session does not take up a new context window that a refreshed model list gives it; the list of models is
   fetched when it is first asked for, not at the start.
 
 ## Windows, for real
@@ -139,3 +140,4 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: Renderer: done.
 - 2026-12-22: REPL loop: done (all commands but /mcp, which needs Phase 6).
 - 2026-12-22: Full-screen mode: done; ConPTY not tried on real Windows.
+- 2026-12-22: mcp.rs: done (Linux and, under Wine, Windows; only fake servers).

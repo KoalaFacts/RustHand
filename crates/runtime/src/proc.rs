@@ -80,6 +80,16 @@ impl Tree {
     }
 }
 
+/// Start a program that outlives this one: a server for later runs. It has no terminal and none of this program's
+/// output, whose reader would otherwise wait for it to end.
+pub fn spawn_detached(mut command: Command) -> io::Result<()> {
+    use std::process::Stdio;
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut child = os::spawn_detached(&mut command)?;
+    std::thread::spawn(move || child.wait()); // collects the process, should it end first
+    Ok(())
+}
+
 /// A status as Python's `returncode`: the exit code, or minus the signal that ended the process.
 pub fn return_code(status: ExitStatus) -> i32 {
     #[cfg(unix)]
@@ -118,6 +128,10 @@ mod os {
         let pid = Pid::from_child(&child);
         Ok((child, Group(pid)))
     }
+
+    pub fn spawn_detached(command: &mut Command) -> io::Result<Child> {
+        spawn(command).map(|(child, _)| child)
+    }
 }
 
 #[cfg(windows)]
@@ -125,13 +139,17 @@ mod os {
     use super::*;
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::os::windows::process::CommandExt;
-    use windows_sys::Win32::Foundation::{ERROR_NO_MORE_FILES, HANDLE, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Foundation::{
+        SetHandleInformation, ERROR_NO_MORE_FILES, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE,
+    };
+    use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
     };
     use windows_sys::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW, TerminateJobObject};
     use windows_sys::Win32::System::Threading::{
-        OpenThread, ResumeThread, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED, THREAD_SUSPEND_RESUME,
+        OpenThread, ResumeThread, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED, DETACHED_PROCESS,
+        THREAD_SUSPEND_RESUME,
     };
 
     pub struct Group(OwnedHandle);
@@ -168,6 +186,15 @@ mod os {
             return Err(e);
         }
         Ok((child, Group(job)))
+    }
+
+    pub fn spawn_detached(command: &mut Command) -> io::Result<Child> {
+        // a new process gets every handle that may be inherited, not only the three it is given
+        for name in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+            // SAFETY: plain system calls; a handle that is missing or closed makes the second fail, which is fine.
+            unsafe { SetHandleInformation(GetStdHandle(name), HANDLE_FLAG_INHERIT, 0) };
+        }
+        command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP).spawn()
     }
 
     /// Let a process that was created suspended run: resume its only thread. (std does not hand out its handle.)

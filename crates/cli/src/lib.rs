@@ -16,6 +16,8 @@ pub mod hooks;
 pub mod inputs;
 pub mod limits;
 pub mod manage;
+pub mod mcp;
+pub mod mcpcommands;
 pub mod modelicons;
 pub mod modelmetadata;
 pub mod services;

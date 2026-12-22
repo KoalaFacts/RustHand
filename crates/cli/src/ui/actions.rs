@@ -3,7 +3,7 @@
 use super::area::{shortcut_rows, SHORTCUTS};
 use super::ask::{ago, Pick, Picker, Row};
 use super::changes;
-use super::render::Thinking;
+use super::render::{paragraph, Thinking};
 use super::repl::{close_matches, host_of, records_in, two, Repl};
 use super::rich::{grid, rich, Ink, Rich};
 use super::text::{fit, span, width, Line, Style};
@@ -13,6 +13,7 @@ use crate::commands::discovery_error;
 use crate::context::short_path;
 use crate::export;
 use crate::inputs::FileIndex;
+use crate::mcp;
 use crate::session::{set_title, Info, Kept, Result};
 use crate::settings::{address, gateway_route, provider_of, text, Config, Home};
 use rusthand_runtime::auth::{api_key, USAGE_URL};
@@ -95,7 +96,7 @@ impl Repl {
             "/undo" => self.undo()?,
             "/login" => drop(self.login()?),
             "/logout" => self.logout()?,
-            "/mcp" => self.say("MCP servers are not ported yet (PLAN.md, Phase 6).", Ink::Dim),
+            "/mcp" => self.mcp(argument),
             _ => {}
         }
         Ok(())
@@ -211,6 +212,7 @@ impl Repl {
         };
         let credentials = self.credentials()?.join(" · ");
         let skills = self.home.skills(&self.cwd, self.trusted()).len();
+        let servers = mcp::servers(&self.home.load_settings()).len();
         let plain = |name: &str, what: String| (rich(Ink::Dim, name), rich(Ink::Plain, what));
         let rows = vec![
             plain("Model", format!("{} · {}", self.model(), provider_of(&config))),
@@ -230,7 +232,14 @@ impl Repl {
                 ),
             ),
             plain("Tokens", self.tokens()),
-            plain("Extras", format!("{skills} skill{} (/skills)", if skills == 1 { "" } else { "s" })),
+            plain(
+                "Extras",
+                format!(
+                    "{servers} MCP server{} (/mcp) · {skills} skill{} (/skills)",
+                    if servers == 1 { "" } else { "s" },
+                    if skills == 1 { "" } else { "s" }
+                ),
+            ),
             plain("Session", short_path(&self.dir)),
         ];
         self.renderer.show(move |look| grid(&rows, 3, look.columns, look.p));
@@ -255,6 +264,55 @@ impl Repl {
         let rows: Vec<(Rich, Rich)> =
             skills.into_iter().map(|skill| two(Ink::Accent, skill.name, skill.description)).collect();
         self.renderer.show(move |look| grid(&rows, 2, look.columns, look.p));
+    }
+
+    /// The person's MCP servers; one of them, asked for its tools. Looking only: the model reaches a server from bash, and
+    /// servers are added and removed with `rusthand mcp`.
+    fn mcp(&mut self, named: &str) {
+        let servers = mcp::servers(&self.home.load_settings());
+        if servers.is_empty() {
+            let said = format!(
+                "No MCP servers. Add one from a shell: `{COMMAND} mcp add NAME -- COMMAND [ARGS...]` or `{COMMAND} mcp \
+                 add NAME --url URL`."
+            );
+            return self.say(&said, Ink::Dim);
+        }
+        let names: Vec<&String> = servers.keys().collect();
+        let name = if !named.is_empty() {
+            named.to_string()
+        } else {
+            let subtitle = format!(
+                "Enter asks a server for its tools. The model reaches them from bash ({COMMAND} mcp tools, {COMMAND} mcp \
+                 call)."
+            );
+            let rows = servers.iter().map(|(name, spec)| (name.clone(), mcp::describe(spec))).collect();
+            match self.pick(Picker { subtitle, ..Picker::new("MCP servers", rows) }) {
+                Some(Pick::Row(at)) => names[at].clone(),
+                _ => return,
+            }
+        };
+        let Some(spec) = servers.get(&name).cloned() else {
+            let all = names.iter().map(|name| name.as_str()).collect::<Vec<_>>().join(", ");
+            return self.say(&format!("No MCP server is called '{name}'; there are: {all}."), Ink::Err);
+        };
+        let about = mcp::describe(&spec);
+        let (home, server) = (self.home.clone(), name.clone());
+        let asked = self.wait(&format!("Asking {name} for its tools"), None, move || {
+            mcp::open(&home, &server, &spec, Duration::from_secs(30)).and_then(|mut client| client.tools())
+        });
+        let tools = match asked {
+            None => return,
+            Some(Err(e)) => return self.say(&format!("{name}: {e}"), Ink::Err),
+            Some(Ok(tools)) => tools,
+        };
+        let count = format!(" · {about} · {} tool{}", tools.len(), if tools.len() == 1 { "" } else { "s" });
+        let head: Rich = vec![(Ink::Bold, name), (Ink::Dim, count)];
+        let first = |tool: &Value| {
+            let about = tool["description"].as_str().unwrap_or_default().trim();
+            two(Ink::Accent, py_str(&tool["name"]), about.lines().next().unwrap_or_default())
+        };
+        let rows: Vec<(Rich, Rich)> = tools.iter().map(first).collect();
+        self.renderer.show(move |look| [paragraph(&head, look), grid(&rows, 2, look.columns, look.p)].concat());
     }
 
     // ---- settings ----------------------------------------------------------------------------------------------------- //

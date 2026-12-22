@@ -2,7 +2,10 @@
 //! files, and which skills there are. Also whether the person trusts the folder those come from.
 
 use crate::gitrun;
+use crate::mcp;
 use crate::settings::{Home, SettingsError};
+use rusthand_runtime::brand::COMMAND;
+use rusthand_runtime::shell::find_program;
 use rusthand_runtime::util::{clip, local_time, shell_path};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -130,7 +133,7 @@ impl Home {
     }
 
     /// Environment and instructions, sent once at the start of a session as part of the first message: the person's
-    /// own AGENTS.md, the project's, and where the skills are. `project` is false in a folder the person does not
+    /// own AGENTS.md, the project's, where the skills are, and which MCP servers there are. `project` is false in a folder the person does not
     /// trust, whose AGENTS.md and skills are then left out. Nothing is added for what is not there.
     pub fn context_block(&self, cwd: &Path, project: bool) -> String {
         let mut parts = vec![format!("<environment>\n{}\n</environment>", environment(cwd))];
@@ -158,7 +161,26 @@ impl Home {
                 rows.join("\n")
             ));
         }
+        let servers = mcp::servers(&self.load_settings());
+        if !servers.is_empty() {
+            let names: Vec<&str> = servers.keys().map(String::as_str).collect();
+            parts.push(mcp::note(&names, &format!("{} mcp", own_command())));
+        }
         format!("<context>\n{}\n</context>\n\n", parts.join("\n"))
+    }
+}
+
+/// How a command the model runs reaches this program: by its name when that is this one on PATH, else by its path.
+pub fn own_command() -> String {
+    let Ok(own) = std::env::current_exe() else { return COMMAND.into() };
+    let on_path = find_program(COMMAND).and_then(|found| found.canonicalize().ok());
+    if on_path.is_some_and(|found| own.canonicalize().is_ok_and(|own| own == found)) {
+        return COMMAND.into();
+    }
+    let path = shell_path(&own);
+    match path.chars().all(|c| c.is_ascii_alphanumeric() || "@%+=:,./-_".contains(c)) {
+        true => path,
+        false => format!("'{}'", path.replace('\'', "'\"'\"'")),
     }
 }
 
