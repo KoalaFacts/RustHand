@@ -10,6 +10,7 @@ mod settings;
 mod state;
 mod watch;
 
+use crate::agentcli;
 use crate::export::{self, bash_output, compaction_note, edit_note, journal, stored_images, timeline, viewed_note};
 use crate::hooks;
 use crate::inputs::{run_shell, Output};
@@ -476,6 +477,10 @@ impl Controller {
         servers: Option<Vec<String>>,
     ) -> crate::session::Result<Arc<Controller>> {
         let mut agent = Agent::new(dir)?;
+        let config = read_json(&dir.join("config.json"))?.unwrap_or_default();
+        if let Some(program) = config.as_object().and_then(agentcli::of) {
+            return Err(program.only_headless().into());
+        }
         agent.link.log_to_stderr = false;
         agent.store = home.store();
         agent.link.steerable = true; // a message can steer a running response

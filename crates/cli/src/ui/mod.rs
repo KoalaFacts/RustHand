@@ -26,10 +26,12 @@ pub mod theme;
 pub(crate) mod turn;
 pub mod vi;
 
+use crate::agentcli;
 use crate::session::Result;
 use crate::settings::{Config, Home};
 use repl::{Msg, Repl, Start};
 use rusthand_runtime::brand::COMMAND;
+use rusthand_runtime::util::read_json;
 use std::path::Path;
 use std::sync::mpsc::channel;
 
@@ -61,6 +63,14 @@ pub fn run(home: &Home, cwd: &Path, options: Interactive) -> Result<i32> {
         if resume.is_none() {
             eprintln!("No earlier session in this directory; starting a new one.");
         }
+    }
+    let config = match &resume {
+        Some(dir) => read_json(&dir.join("config.json"))?.and_then(|config| config.as_object().cloned()),
+        None => Some(home.new_config(cwd, true, &options.overrides)?),
+    };
+    if let Some(program) = config.as_ref().and_then(agentcli::of) {
+        eprintln!("{}", program.only_headless());
+        return Ok(2);
     }
     let (sender, messages) = channel();
     let input = sender.clone();

@@ -1,0 +1,400 @@
+//! One message to a program, and what it does until it answers.
+
+use super::events::{self, Event, Usage};
+use super::{AgentCli, Kind, Turn};
+use rusthand_runtime::agent::{Agent, RunError};
+use rusthand_runtime::errors::CallError;
+use rusthand_runtime::link::local_error;
+use rusthand_runtime::proc::{return_code, Tree};
+use rusthand_runtime::pyjson::{dumps, round_to};
+use rusthand_runtime::util::{clip, now, shell_path, text_part, truncate_middle, user_message};
+use serde_json::{json, Value};
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
+
+/// How long output may still come after the program has ended. Something it left running can hold its output open for
+/// good.
+const AFTER_EXIT: Duration = Duration::from_secs(2);
+/// A tool's output as an observer gets it; all of it is in the session.
+const SHOWN_OUTPUT: usize = 40_000;
+
+/// How a message was answered.
+#[derive(Clone, Debug)]
+pub struct Ended {
+    pub ok: bool,
+    /// The answer, or why there is none.
+    pub summary: String,
+    pub usage: Usage,
+    /// What the program did not let its model do, each in a line.
+    pub denied: Vec<String>,
+}
+
+/// Send `message` to the program, in its own session when this one has been used before.
+pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> Result<Ended, RunError> {
+    let _lock = agent.lock()?;
+    let cfg = agent.cfg.clone();
+    agent.load_state()?;
+    agent.control.check()?;
+    let turn = agent.count("turn") + 1;
+    agent.meta["turn"] = turn.into();
+    agent.link.turn = turn;
+    agent.meta["status"] = "running".into();
+    agent.meta["auth"] = cli.id.into();
+    agent.items.push(user_message(vec![text_part(message)]));
+    agent.link.journal("user", json!({"text": message, "images": 0}))?;
+    agent.save_transcript(true)?;
+    agent.save_meta()?;
+
+    let set = |key: &str| cfg[key].as_str().filter(|v| !v.is_empty());
+    let resume = agent.meta["cli_session"].as_str().map(String::from);
+    let options = Turn { model: set("model"), effort: set("reasoning_effort"), resume: resume.as_deref() };
+    let mut command = cli.command(program, options);
+    let failed = |e| local_error(&format!("{} could not be started", cli.label), e);
+    command.current_dir(set("workdir").unwrap_or("."));
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut tree = Tree::spawn(command).map_err(failed)?;
+    agent.control.set_command(Some(tree.killer()));
+    let input = cli.input(message);
+    let mut stdin = tree.child.stdin.take().expect("piped");
+    // not waited for: a program that ends early leaves it unread
+    std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+    let errors = lines(tree.child.stderr.take().expect("piped"));
+    let output = lines(tree.child.stdout.take().expect("piped"));
+
+    let raw = File::create(agent.link.log_dir.join(format!("cli-{turn:03}.jsonl"))).map_err(failed)?;
+    let mut show = Show {
+        cli,
+        agent,
+        raw,
+        open: Vec::new(),
+        calls: 0,
+        said: String::new(),
+        last: String::new(),
+        end: None,
+        denied: Vec::new(),
+        warning: None,
+        minor: 0,
+    };
+    let read = show.read(&mut tree, &output);
+    let status = match read {
+        Ok(()) => tree.wait(None),
+        Err(_) => tree.kill().map(Some),
+    };
+    show.agent.control.set_command(None);
+    read?;
+    show.agent.control.check()?;
+    let code = return_code(status.map_err(failed)?.expect("no limit"));
+    let errors = drain(&errors);
+    Ok(show.finish(code, &errors)?)
+}
+
+/// The lines of a stream, read on a thread of its own so that neither stream can fill up and block the program.
+fn lines(stream: impl Read + Send + 'static) -> Receiver<String> {
+    let (send, receive) = channel();
+    std::thread::spawn(move || {
+        let mut stream = BufReader::new(stream);
+        let mut line = Vec::new();
+        while stream.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
+            if send.send(String::from_utf8_lossy(&line).trim_end().to_string()).is_err() {
+                break;
+            }
+            line.clear();
+        }
+    });
+    receive
+}
+
+/// The rest of a stream whose program has ended.
+fn drain(lines: &Receiver<String>) -> Vec<String> {
+    let end = Instant::now() + AFTER_EXIT;
+    let next = || lines.recv_timeout(end.saturating_duration_since(Instant::now())).ok();
+    std::iter::from_fn(next).filter(|line| !line.trim().is_empty()).collect()
+}
+
+struct Denial {
+    id: String,
+    name: String,
+    line: String,
+}
+
+struct Open {
+    id: String,
+    name: String,
+    args: Value,
+    since: f64,
+}
+
+/// Turns what the program reports into the session's journal and what an observer is shown.
+struct Show<'a> {
+    cli: &'a AgentCli,
+    agent: &'a mut Agent,
+    raw: File,
+    /// The tools at work: several can be, at once.
+    open: Vec<Open>,
+    calls: usize,
+    /// What the model has said since it last used a tool.
+    said: String,
+    /// Its last whole message.
+    last: String,
+    end: Option<(bool, Option<String>, Option<String>, Usage)>,
+    denied: Vec<Denial>,
+    warning: Option<String>,
+    minor: usize,
+}
+
+impl Show<'_> {
+    fn read(&mut self, tree: &mut Tree, output: &Receiver<String>) -> Result<(), CallError> {
+        let mut ended: Option<Instant> = None;
+        loop {
+            match output.recv_timeout(Duration::from_millis(100)) {
+                Ok(line) => self.line(&line)?,
+                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+                Err(RecvTimeoutError::Timeout) => {
+                    let over = tree.try_wait().map_err(|e| local_error(self.cli.label, e))?.is_some();
+                    if over && ended.get_or_insert_with(Instant::now).elapsed() >= AFTER_EXIT {
+                        return Ok(());
+                    }
+                }
+            }
+        }
+    }
+
+    fn line(&mut self, line: &str) -> Result<(), CallError> {
+        let kept = writeln!(self.raw, "{line}");
+        kept.map_err(|e| local_error("the program's output could not be kept", e))?;
+        let Ok(data) = serde_json::from_str::<Value>(line) else { return Ok(()) };
+        for event in events::read(self.cli.kind, &data) {
+            self.event(event)?;
+        }
+        Ok(())
+    }
+
+    fn stream(&mut self, kind: &str, delta: &str) {
+        self.agent.link.observe("stream", json!({"event": kind, "data": {"delta": delta}}));
+    }
+
+    fn event(&mut self, event: Event) -> Result<(), CallError> {
+        match event {
+            Event::Session(id) => {
+                // it goes on the next command line, so nothing else than an ID is taken
+                let plain = id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+                if plain && !id.starts_with('-') && self.agent.meta["cli_session"] != id.as_str() {
+                    self.agent.meta["cli_session"] = id.into();
+                    self.agent.save_meta()?; // now: a cancelled turn can be gone on from
+                }
+            }
+            Event::Model(model) => self.agent.meta["cli_model"] = model.into(),
+            Event::Text { text, whole } => {
+                let gap = if whole && !self.said.is_empty() { "\n\n" } else { "" };
+                let delta = format!("{gap}{text}");
+                self.stream("response.output_text.delta", &delta);
+                self.said += &delta;
+                if whole {
+                    self.last = text;
+                }
+            }
+            Event::Reasoning(text) => {
+                self.stream("response.reasoning_summary_text.delta", &text);
+                self.agent.link.journal("reasoning", json!({ "text": text }))?;
+            }
+            Event::ToolStart { id, name, args } => self.start(id, name, args)?,
+            Event::ToolEnd { id, name, args, output, exit_code, failed } => {
+                if !self.open.iter().any(|t| t.id == id) {
+                    self.start(id.clone(), name, args)?; // told of only once it was over
+                }
+                let at = self.open.iter().position(|t| t.id == id).expect("just started");
+                let tool = self.open.remove(at);
+                self.stop(tool, &output, exit_code, failed)?;
+            }
+            Event::Denied { id, name, args, why } => self.deny(id, name, args, &why)?,
+            Event::Warning(text) => {
+                self.agent.link.observe("cli_notice", json!({ "message": text }));
+                self.agent.link.journal("cli_notice", json!({ "text": text }))?;
+                self.warning = Some(text);
+            }
+            Event::Minor(text) => {
+                self.agent.link.journal("cli_notice", json!({ "text": text }))?;
+                self.minor += 1;
+            }
+            Event::End { ok, reply, error, usage } => self.end = Some((ok, reply, error, usage)),
+        }
+        Ok(())
+    }
+
+    /// Write down what the model said before something else happens.
+    fn close_text(&mut self) -> Result<(), CallError> {
+        let said = std::mem::take(&mut self.said);
+        match said.trim() {
+            "" => Ok(()),
+            text => self.agent.link.journal("assistant", json!({ "text": text })),
+        }
+    }
+
+    fn start(&mut self, id: String, name: String, args: Value) -> Result<(), CallError> {
+        if self.open.iter().any(|t| t.id == id) {
+            return Ok(()); // told of again while it works
+        }
+        self.close_text()?;
+        let shown = shown(&name, &args);
+        self.agent.link.observe("tool_start", json!({"name": name, "args": args, "shown": shown}));
+        self.agent.meta["tool_calls"] = (self.agent.count("tool_calls") + 1).into();
+        self.open.push(Open { id, name, args, since: now() });
+        Ok(())
+    }
+
+    /// The journal gets a call together with its result: calls that ran at once would otherwise be mixed up there.
+    fn stop(&mut self, tool: Open, output: &str, code: Option<i64>, failed: bool) -> Result<(), CallError> {
+        let path = self.kept_output(&tool, output)?;
+        let text = truncate_middle(output, SHOWN_OUTPUT, Some(&shell_path(&path)));
+        let denied = self.denied.iter().any(|d| d.id == tool.id);
+        let why = failed.then(|| {
+            let line = first_line(output);
+            code.map_or_else(|| line.to_string(), |code| format!("[exit {code}] {line}"))
+        });
+        let end = json!({"name": tool.name, "result": text, "failed": why, "denied": denied});
+        self.agent.link.observe("tool_end", end);
+        let name = self.journal_call(&tool)?;
+        self.agent.link.journal(
+            "tool_result",
+            json!({"tool": name, "exit_code": code.unwrap_or(failed.into()), "killed": false,
+                "duration_s": round_to(now() - tool.since, 1), "chars": output.chars().count(),
+                "output": path.to_string_lossy()}),
+        )
+    }
+
+    /// A command is journalled as one of RustHand's own, so that the timeline and the exports show it as one.
+    fn journal_call(&mut self, tool: &Open) -> Result<String, CallError> {
+        let (name, args) = match command_of(&tool.args) {
+            Some(command) => ("bash".to_string(), json!({ "command": command })),
+            None => (tool.name.clone(), if tool.args.is_object() { tool.args.clone() } else { json!({}) }),
+        };
+        self.agent.link.journal("tool_call", json!({"tool": name, "args": dumps(&args)}))?;
+        Ok(name)
+    }
+
+    fn kept_output(&mut self, tool: &Open, output: &str) -> Result<PathBuf, CallError> {
+        let path = self.agent.out_path(self.calls);
+        self.calls += 1;
+        let text = format!("{}\n{output}\n", shown(&tool.name, &tool.args));
+        std::fs::write(&path, text).map_err(|e| local_error("a tool's output could not be kept", e))?;
+        Ok(path)
+    }
+
+    fn deny(&mut self, id: String, name: String, args: Value, why: &str) -> Result<(), CallError> {
+        let known = |d: &Denial| if id.is_empty() { d.name == name } else { d.id == id };
+        if self.denied.iter().any(known) {
+            return Ok(());
+        }
+        let args = match self.open.iter().find(|t| t.id == id) {
+            Some(tool) if args.is_null() => tool.args.clone(),
+            _ => args,
+        };
+        let what = shown(&name, &args);
+        // a reason that only repeats what was denied is left to the journal
+        let told = what.split_once(' ').is_some_and(|(_, about)| why.contains(about));
+        let line = if why.is_empty() || told { what } else { format!("{what} ({})", first_line(why)) };
+        self.agent.link.observe("denied", json!({"name": name, "args": args, "message": why, "shown": line}));
+        self.agent.link.journal("denied", json!({"tool": name, "args": dumps(&args), "message": why}))?;
+        self.denied.push(Denial { id, name, line });
+        Ok(())
+    }
+
+    fn finish(mut self, code: i32, errors: &[String]) -> Result<Ended, CallError> {
+        for tool in std::mem::take(&mut self.open) {
+            self.journal_call(&tool)?; // it never got a result
+        }
+        let last = if self.last.is_empty() { self.said.trim().to_string() } else { self.last.clone() };
+        self.close_text()?;
+        if let (true, Some((true, Some(reply), ..))) = (last.is_empty(), &self.end) {
+            self.agent.link.journal("assistant", json!({ "text": reply }))?; // told of nowhere else
+        }
+        let (ended, reply, error, total) = self.end.take().unwrap_or_default();
+        if self.minor > 0 {
+            let text =
+                format!("{} gave {} warnings about its own set-up (`log` in the session)", self.cli.label, self.minor);
+            self.agent.link.observe("cli_notice", json!({ "message": text }));
+        }
+        let ok = ended && code == 0;
+        let summary = match ok {
+            true => reply.unwrap_or(last),
+            false => {
+                let tail = || Some(errors[errors.len().saturating_sub(8)..].join("\n")).filter(|t| !t.is_empty());
+                let why = error.or(self.warning.take()).or_else(tail);
+                let why = why.unwrap_or_else(|| format!("it ended with exit code {code} and no answer"));
+                format!("{}: {why}", self.cli.label)
+            }
+        };
+        let agent = self.agent;
+        if ok && !summary.is_empty() {
+            let part = json!({"type": "output_text", "text": summary});
+            agent.items.push(json!({"type": "message", "role": "assistant", "content": [part]}));
+        }
+        let usage = account(self.cli.kind, agent, &total);
+        let status = if ok { "replied" } else { "error" };
+        agent.link.journal("turn_end", json!({"status": status, "summary": if ok { "" } else { &summary }}))?;
+        agent.meta["status"] = if ok { "idle" } else { "error" }.into();
+        agent.meta["finish_summary"] = if ok { Value::Null } else { summary.as_str().into() };
+        agent.save_transcript(true)?;
+        agent.save_meta()?;
+        Ok(Ended { ok, summary, usage, denied: self.denied.into_iter().map(|d| d.line).collect() })
+    }
+}
+
+/// Add what this message used to the session's counters, and return it. Codex and Antigravity count from the start of
+/// their session, and Claude Code does so for the cost alone.
+fn account(kind: Kind, agent: &mut Agent, total: &Usage) -> Usage {
+    let before = match kind {
+        Kind::ClaudeCode => Usage { cost: agent.meta["cost_usd"].as_f64(), ..Usage::default() },
+        Kind::Codex | Kind::Antigravity => Usage {
+            input: agent.meta["input_tokens"].as_i64(),
+            cached: agent.meta["cached_tokens"].as_i64(),
+            written: agent.meta["cache_write_tokens"].as_i64(),
+            output: agent.meta["output_tokens"].as_i64(),
+            cost: None,
+        },
+    };
+    let usage = total.since(&before);
+    for (key, n) in [
+        ("input_tokens", usage.input),
+        ("cached_tokens", usage.cached),
+        ("cache_write_tokens", usage.written),
+        ("output_tokens", usage.output),
+    ] {
+        agent.meta[key] = (agent.count(key) + n.unwrap_or(0)).into();
+    }
+    agent.meta["cost_known"] = usage.cost.is_some().into();
+    if let Some(cost) = usage.cost {
+        agent.meta["cost_usd"] = (before.cost.unwrap_or(0.0) + cost).into();
+    }
+    usage
+}
+
+fn first_line(text: &str) -> &str {
+    clip(text.trim().lines().next().unwrap_or_default(), 300)
+}
+
+fn command_of(args: &Value) -> Option<&str> {
+    ["command", "CommandLine"].iter().find_map(|key| args[*key].as_str())
+}
+
+/// A tool call in one line: `$ command`, or the tool and what it works on.
+fn shown(name: &str, args: &Value) -> String {
+    if let Some(command) = command_of(args) {
+        return format!("$ {command}");
+    }
+    let changes = args["changes"].as_array().map(|all| {
+        let one =
+            |c: &Value| format!("{} {}", c["kind"].as_str().unwrap_or("change"), c["path"].as_str().unwrap_or("?"));
+        all.iter().map(one).collect::<Vec<_>>().join(", ")
+    });
+    let known = ["file_path", "path", "Path", "TargetFile", "AbsolutePath", "pattern", "query", "url", "description"];
+    let about = changes.or_else(|| known.iter().find_map(|key| args[*key].as_str()).map(String::from));
+    match about.as_deref().map(first_line).filter(|a| !a.is_empty()) {
+        Some(about) => format!("{name} {about}"),
+        None => name.into(),
+    }
+}

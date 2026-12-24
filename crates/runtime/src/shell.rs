@@ -60,10 +60,16 @@ pub fn find_program(name: &str) -> Option<PathBuf> {
     if Path::new(name).components().count() > 1 {
         return names().map(PathBuf::from).find(|p| p.is_file());
     }
-    // a file without an ending is not a program on Windows (npm puts shell scripts beside its .cmd files)
-    let programs = names().filter(|n| !cfg!(windows) || Path::new(n).extension().is_some());
     let env = shellenv::current();
-    programs.into_iter().find_map(|name| on_path(&env, &name))
+    if !cfg!(windows) {
+        return on_path(&env, name);
+    }
+    // a file without an ending is not a program on Windows (npm puts shell scripts beside its .cmd files)
+    let programs: Vec<String> = names().filter(|n| Path::new(n).extension().is_some()).collect();
+    path_dirs(&env)
+        .into_iter()
+        .flat_map(|dir| programs.iter().map(move |n| dir.join(n)).collect::<Vec<_>>())
+        .find(|p| p.is_file())
 }
 
 /// Where Git for Windows' bash can be, best first: on PATH, beside the git on PATH, then where its installers put it.

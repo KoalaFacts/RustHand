@@ -95,7 +95,7 @@ impl Control {
     }
 
     /// The command that a cancel has to kill; it is killed at once when the turn was already cancelled.
-    pub(crate) fn set_command(&self, command: Option<Killer>) {
+    pub fn set_command(&self, command: Option<Killer>) {
         let kill = {
             let mut running = self.running();
             running.command = command.clone();
