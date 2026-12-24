@@ -56,6 +56,7 @@ impl Controller {
     fn set(&self, state: &mut State, key: &str, value: Value) -> Result<(), ControlError> {
         let wrong = |e: &dyn std::fmt::Display| ControlError(e.to_string());
         let State { agent: Some(agent), cfg, .. } = state else { return refused(super::WAITS) };
+        self.suggestions.cancel(None);
         let mut changes = Config::from_iter([(key.to_string(), value.clone())]);
         if let ("model", Some(model)) = (key, value.as_str()) {
             let gateway = cfg.get("gateway").filter(|gateway| truthy(gateway));
@@ -83,6 +84,8 @@ impl Controller {
         if key == "progress_updates" {
             agent.load_prompt().map_err(|e| wrong(&e))?;
         }
+        state.journal_size = super::watch::journal_size(&self.dir); // a switch of API is journaled
+        let cfg = &state.cfg;
         match key {
             "model" | "reasoning_effort" => self.home.save_session_setting(cfg, key, value),
             _ => self.home.save_setting(key, value),

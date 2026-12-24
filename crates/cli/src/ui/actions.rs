@@ -131,39 +131,11 @@ impl Repl {
 
     /// What signs this session's requests, in a few words.
     pub(super) fn account(&self) -> String {
-        let (config, meta) = (self.config(), self.meta());
-        let provider = provider_of(&config);
-        let base = text(&config, "api_base").unwrap_or_default().trim_end_matches('/').to_string();
-        let own = address(provider).unwrap_or_default().0.trim_end_matches('/');
-        let via = match base.is_empty() || own.is_empty() || base == own {
-            true => String::new(),
-            false => format!(" via {}", host_of(&self.cfg()["api_base"])),
-        };
-        let key = self.key_text(text(&config, "api_key_env").unwrap_or_default());
-        let plan = meta["auth"] == "chatgpt" || !truthy(&meta["auth"]) && self.home.uses_plan(&config);
-        match provider {
-            _ if text(&config, "auth") == Some("google") => "Google Cloud sign-in".into(),
-            ANTHROPIC if key.is_empty() => format!("Anthropic API{via} · no key: /login"),
-            ANTHROPIC => format!("Anthropic API{via} · {key}"),
-            CHAT => {
-                let host = if base.is_empty() { "set api_base".into() } else { host_of(&self.cfg()["api_base"]) };
-                format!("{host} · {}", if key.is_empty() { "no API key" } else { &key })
-            }
-            _ if plan && via.is_empty() => "ChatGPT plan".into(),
-            _ if !key.is_empty() => format!("{key}{via}"),
-            _ if !via.is_empty() => format!("no API key{via}"),
-            _ => "Not signed in: /login, or set OPENAI_API_KEY".into(),
-        }
+        account(&self.home, &self.config(), self.meta())
     }
 
-    /// "NAME saved" or "NAME in the environment"; empty for no such key.
     fn key_text(&self, name: &str) -> String {
-        match () {
-            () if name.is_empty() => String::new(),
-            () if in_environment(name) => format!("{name} in the environment"),
-            () if self.home.store().api_keys().contains_key(name) => format!("{name} saved"),
-            () => String::new(),
-        }
+        key_text(&self.home, name)
     }
 
     /// Every credential there is, by name only; the one this session signs with is marked.
@@ -773,6 +745,42 @@ fn toggled(argument: &str, now: bool) -> bool {
         "on" => true,
         "off" => false,
         _ => !now,
+    }
+}
+
+/// What signs this session's requests, in a few words.
+pub(crate) fn account(home: &Home, config: &Config, meta: &Value) -> String {
+    let provider = provider_of(config);
+    let base = text(config, "api_base").unwrap_or_default().trim_end_matches('/').to_string();
+    let own = address(provider).unwrap_or_default().0.trim_end_matches('/');
+    let via = match base.is_empty() || own.is_empty() || base == own {
+        true => String::new(),
+        false => format!(" via {}", host_of(&base.as_str().into())),
+    };
+    let key = key_text(home, text(config, "api_key_env").unwrap_or_default());
+    let plan = meta["auth"] == "chatgpt" || !truthy(&meta["auth"]) && home.uses_plan(config);
+    match provider {
+        _ if text(config, "auth") == Some("google") => "Google Cloud sign-in".into(),
+        ANTHROPIC if key.is_empty() => format!("Anthropic API{via} · no key: /login"),
+        ANTHROPIC => format!("Anthropic API{via} · {key}"),
+        CHAT => {
+            let host = if base.is_empty() { "set api_base".into() } else { host_of(&base.as_str().into()) };
+            format!("{host} · {}", if key.is_empty() { "no API key" } else { &key })
+        }
+        _ if plan && via.is_empty() => "ChatGPT plan".into(),
+        _ if !key.is_empty() => format!("{key}{via}"),
+        _ if !via.is_empty() => format!("no API key{via}"),
+        _ => "Not signed in: /login, or set OPENAI_API_KEY".into(),
+    }
+}
+
+/// "NAME saved" or "NAME in the environment"; empty for no such key.
+fn key_text(home: &Home, name: &str) -> String {
+    match () {
+        () if name.is_empty() => String::new(),
+        () if in_environment(name) => format!("{name} in the environment"),
+        () if home.store().api_keys().contains_key(name) => format!("{name} saved"),
+        () => String::new(),
     }
 }
 

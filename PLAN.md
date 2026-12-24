@@ -162,7 +162,7 @@ about 3 hours.
 - [ ] `server.rs`: local HTTP server, auth token, static assets, event stream
 - [x] `control.rs`, second part: queueing and steering, settings, undo, rewind, branch, `!command` (its history and turns
       came with `acp.rs`)
-- [ ] `control.rs`, third part: the state an interface shows, event numbers and replay, next-question suggestions, the
+- [x] `control.rs`, third part: the state an interface shows, event numbers and replay, next-question suggestions, the
       context view, following a turn of another process
 - [ ] `workbench.rs`, `terminals.rs`, `html_preview.rs`, `daemon.rs`
 - [ ] API contract document: every route and event the upstream JavaScript uses, with Rust types shared by server and UI

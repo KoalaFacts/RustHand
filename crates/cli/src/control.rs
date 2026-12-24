@@ -7,12 +7,15 @@
 
 pub mod files;
 mod settings;
+mod state;
+mod watch;
 
 use crate::export::{self, bash_output, compaction_note, edit_note, journal, stored_images, timeline, viewed_note};
 use crate::hooks;
 use crate::inputs::{run_shell, Output};
 use crate::settings::{Config, Home};
 use crate::snapshots::{Diff, Snapshots};
+use crate::suggestions::Suggestions;
 use crate::titles;
 use crate::ui::render::bash_parts;
 use crate::ui::turn::{self, Ended, Job, Outcome};
@@ -22,15 +25,15 @@ use rusthand_runtime::agent::{Agent, Gate};
 use rusthand_runtime::control::Control;
 use rusthand_runtime::images::image_part;
 use rusthand_runtime::proc::Killer;
-use rusthand_runtime::util::{commas, py_str, truthy, uuid4_hex, FileLock};
+use rusthand_runtime::util::{commas, now, py_str, read_json, truthy, uuid4_hex, write_json};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
 use std::fmt;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
 /// Characters of a command's output sent to an interface; the whole is in the session.
@@ -199,11 +202,32 @@ impl Waiting {
 
 pub type Listener = Arc<dyn Fn(&Value) + Send + Sync>;
 
+/// Events an interface can have again after it was away for a while.
+const KEPT_EVENTS: usize = 500;
+
+/// Where the events stand.
+#[derive(Default)]
+struct Flow {
+    /// The number of the last one, and the recent ones.
+    seq: u64,
+    recent: VecDeque<Value>,
+    doing: Value,
+    /// The last retry, and the last change of transport, while they are news.
+    retry: Value,
+    notice: Value,
+    /// The last turn, when it ended well: a next question can be suggested.
+    suggestion_turn: Option<String>,
+}
+
 /// What listeners get, and what has to be known to tell them.
 struct Events {
     listeners: Mutex<Vec<Listener>>,
     dir: PathBuf,
     waiting: Mutex<Vec<Waiting>>,
+    flow: Mutex<Flow>,
+    /// Whose events these are.
+    owner: OnceLock<Weak<Controller>>,
+    closed: AtomicBool,
     /// What the model has said of the reply being streamed.
     said: Arc<Mutex<String>>,
     retrying: AtomicBool,
@@ -214,8 +238,45 @@ struct Events {
 
 impl Events {
     fn emit(&self, event: &Value) {
+        let kind = event["type"].as_str().unwrap_or_default();
+        let mut event = event.clone();
+        {
+            let mut flow = locked(&self.flow);
+            match kind {
+                "retry" => flow.retry = event.clone(),
+                "model_call" | "text" | "reasoning" | "tool_start" | "retry_end" => flow.retry = Value::Null,
+                "transport_fallback" => (flow.retry, flow.notice) = (Value::Null, event.clone()),
+                "turn_end" => {
+                    flow.retry = Value::Null;
+                    flow.suggestion_turn = is_fine(event["status"].as_str().unwrap_or_default()).then(uuid4_hex);
+                    let summary = event["summary"].as_str().unwrap_or_default();
+                    let marker = json!({"outcome": event["status"], "time": now(), "turn_id": flow.suggestion_turn,
+                        "summary": rusthand_runtime::util::clip(summary, 300)});
+                    // a mark for the inbox: a turn does not fail for it
+                    let _ = write_json(&self.dir.join(".state").join("workbench.json"), &marker);
+                }
+                _ => {}
+            }
+            if matches!(kind, "model_call" | "turn_end") {
+                flow.notice = Value::Null;
+            }
+            flow.doing = state::doing(&event, &flow.doing);
+            flow.seq += 1;
+            event["seq"] = flow.seq.into();
+            if flow.recent.len() == KEPT_EVENTS {
+                flow.recent.pop_front();
+            }
+            flow.recent.push_back(event.clone());
+        }
         let listeners = locked(&self.listeners).clone();
-        listeners.iter().for_each(|listener| listener(event));
+        listeners.iter().for_each(|listener| listener(&event));
+    }
+
+    /// The session's state, for an event that changes much of it.
+    fn state(&self) -> Value {
+        let owner = self.owner.get().and_then(Weak::upgrade);
+        // the agent tells of an edit also while its session is held, e.g. to take in the output of a `!command`
+        owner.and_then(|owner| Some(owner.describe(&*owner.state.try_lock().ok()?))).unwrap_or_default()
     }
 
     fn observe(self: &Arc<Self>, kind: &str, data: &Value) {
@@ -266,9 +327,13 @@ impl Events {
             }
             "compaction_start" => self.emit(&json!({ "type": kind })),
             "compaction" | "compaction_failed" => {
-                self.emit(&json!({"type": "compaction", "note": compaction_note(data)}));
+                self.emit(&json!({"type": "compaction", "note": compaction_note(data), "state": self.state()}));
             }
-            "transcript_edit" => self.emit(&edit_event(data, data["when"] == "between turns")),
+            "transcript_edit" => {
+                let mut event = edit_event(data, data["when"] == "between turns");
+                event["state"] = self.state();
+                self.emit(&event);
+            }
             "delivered" => {
                 let text = data["text"].as_str().unwrap_or_default();
                 let entry = self.forget(text, Mode::Steer);
@@ -370,6 +435,13 @@ struct State {
     pending: Config,
     /// The checkpoint of the last turn: whether it is made.
     checkpoint: Option<Gate>,
+    /// When the person last sent a message that started a turn.
+    asked_at: Option<f64>,
+    /// Another process runs a turn of the session, and since when.
+    elsewhere: bool,
+    elsewhere_since: Option<f64>,
+    /// How much of the journal this process has accounted for.
+    journal_size: u64,
 }
 
 /// The person's own command that runs.
@@ -393,6 +465,7 @@ pub struct Controller {
     trusted: bool,
     state: Mutex<State>,
     shell: Mutex<Shell>,
+    suggestions: Suggestions,
 }
 
 impl Controller {
@@ -412,6 +485,9 @@ impl Controller {
             listeners: Mutex::default(),
             dir: dir.into(),
             waiting: Mutex::default(),
+            flow: Mutex::default(),
+            owner: OnceLock::new(),
+            closed: AtomicBool::new(false),
             said: Arc::default(),
             retrying: AtomicBool::new(false),
             out_dir: agent.out_dir.clone(),
@@ -420,7 +496,22 @@ impl Controller {
         let observer = events.clone();
         agent.link.observer = Some(Box::new(move |kind, data| observer.observe(kind, data)));
         let workdir = agent.cfg["workdir"].as_str().filter(|d| !d.is_empty()).map_or(cwd.to_path_buf(), PathBuf::from);
-        Ok(Arc::new(Controller {
+        let state = dir.join(".state");
+        let marker = read_json(&state.join("workbench.json")).ok().flatten().unwrap_or_default();
+        if marker["outcome"].as_str().is_some_and(is_fine) {
+            locked(&events.flow).suggestion_turn = marker["turn_id"].as_str().map(String::from);
+        }
+        let teller = Arc::downgrade(&events);
+        let suggestions = Suggestions::new(&state.join("suggestion.json"), move |result| {
+            let Some(events) = teller.upgrade().filter(|events| !events.closed.load(Ordering::Acquire)) else { return };
+            // a turn that has begun meanwhile has taken the place of this one
+            if locked(&events.flow).suggestion_turn.as_deref() == result["turn"].as_str() {
+                let mut event = result.clone();
+                event["type"] = "suggestion".into();
+                events.emit(&event);
+            }
+        });
+        let controller = Arc::new(Controller {
             dir: dir.into(),
             cwd: cwd.into(),
             home: home.clone(),
@@ -438,10 +529,18 @@ impl Controller {
                 cfg: agent.cfg.as_object().cloned().unwrap_or_default(),
                 pending: Config::new(),
                 checkpoint: None,
+                asked_at: None,
+                elsewhere: watch::is_locked(dir),
+                elsewhere_since: None,
+                journal_size: watch::journal_size(dir),
                 agent: Some(agent),
             }),
             shell: Mutex::default(),
-        }))
+            suggestions,
+        });
+        let _ = controller.events.owner.set(Arc::downgrade(&controller));
+        watch::start(&controller);
+        Ok(controller)
     }
 
     pub fn id(&self) -> String {
@@ -454,8 +553,24 @@ impl Controller {
 
     /// Nobody is told anything any more.
     pub fn close(&self) {
+        self.events.closed.store(true, Ordering::Release);
+        self.suggestions.cancel(None);
         self.events.stop_tail();
         locked(&self.events.listeners).clear();
+    }
+
+    fn closed(&self) -> bool {
+        self.events.closed.load(Ordering::Acquire)
+    }
+
+    /// The events after number `seq`; `None` when they are not all kept any more, and the history is to be read again.
+    pub fn events_after(&self, seq: u64) -> Option<Vec<Value>> {
+        let flow = locked(&self.events.flow);
+        let first = flow.recent.front().and_then(|event| event["seq"].as_u64()).unwrap_or(flow.seq + 1);
+        if seq > flow.seq || seq + 1 < first {
+            return None;
+        }
+        Some(flow.recent.iter().filter(|event| event["seq"].as_u64() > Some(seq)).cloned().collect())
     }
 
     /// No message has been sent in this session.
@@ -475,7 +590,7 @@ impl Controller {
     /// Whether another process runs a turn of this session now: it holds the session's lock, which is let go at once
     /// here.
     pub fn locked_elsewhere(&self) -> bool {
-        !self.busy() && matches!(FileLock::take(&self.dir.join(".state").join("session.lock")), Ok(None))
+        !self.busy() && watch::is_locked(&self.dir)
     }
 
     /// What is missing to sign this session's requests with.
@@ -512,11 +627,12 @@ impl Controller {
                     self.control.queue_message(text, parts);
                 }
                 drop(state);
-                self.events.emit(&json!({"type": "queue_changed", "queued_messages": self.waiting()}));
+                self.events.emit(&json!({"type": "queue_changed", "state": self.state()}));
                 return Ok(Sent::Queued);
             }
         }
         if self.locked_elsewhere() {
+            locked(&self.state).elsewhere = true;
             return refused(
                 "The model is working on this session in another RustHand window or terminal. Your message stays in the \
                  input: send it once that turn is done.",
@@ -547,7 +663,7 @@ impl Controller {
             }
             waiting.remove(at).text
         };
-        self.events.emit(&json!({"type": "unqueued", "text": text, "queue_id": id}));
+        self.events.emit(&json!({"type": "unqueued", "text": text, "queue_id": id, "state": self.state()}));
         Ok(text)
     }
 
@@ -558,7 +674,8 @@ impl Controller {
                 return refused(WAITS);
             };
             self.control.reset();
-            state.stopping = false;
+            self.forget_suggestion(true);
+            (state.stopping, state.elsewhere, state.asked_at) = (false, false, Some(now()));
             let before = state.before_next.take();
             let context = match state.fresh {
                 true => {
@@ -694,11 +811,15 @@ impl Controller {
             events.push(json!({"type": "returned", "texts": texts, "images": images}));
         }
         let problem = self.apply_pending(&mut state);
+        self.mine(&mut state);
+        state.elsewhere = !end["not_sent"].is_null() && end["status"] == "error";
+        let shown = self.describe(&state);
         drop(state); // from here on another turn may start
         if !end.is_null() {
+            end["state"] = shown.clone();
             events.push(end);
         }
-        let mut idle = json!({"type": "idle"});
+        let mut idle = json!({"type": "idle", "state": shown});
         if let Err(problem) = problem {
             idle["problem"] = problem.0.into();
         }
@@ -775,6 +896,7 @@ impl Controller {
             }
             *shell = Shell { running: true, ..Shell::default() };
         }
+        self.forget_suggestion(true);
         self.events.emit(&json!({"type": "shell_start", "command": command}));
         let most = locked(&self.state).cfg.get("tool_output_max_chars").and_then(Value::as_u64).unwrap_or(40_000);
         let started = |killer: Killer| {
@@ -792,8 +914,12 @@ impl Controller {
         }
         if share {
             let shared = format!("I ran this command myself:\n$ {command}\n{}\n[exit {code}]", output.trim_end());
-            match locked(&self.state).agent.as_mut() {
-                Some(agent) => agent.add_user_context(&shared)?,
+            let mut state = locked(&self.state);
+            match state.agent.as_mut() {
+                Some(agent) => {
+                    agent.add_user_context(&shared)?;
+                    self.mine(&mut state);
+                }
                 None => self.control.queue_message(&shared, Vec::new()),
             }
         }

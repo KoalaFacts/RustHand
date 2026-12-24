@@ -2,7 +2,7 @@
 
 use super::{locked, refused, ControlError, Controller, State, WAITS};
 use crate::session::Kept;
-use crate::snapshots::{Change, Diff, SnapshotError};
+use crate::snapshots::{Change, Diff, Preview, SnapshotError};
 use crate::ui::back::{cut_point, paths};
 use crate::ui::turn::records_in;
 use rusthand_runtime::util::{clip, write_json};
@@ -89,6 +89,7 @@ impl Controller {
 
     fn with_snapshots(&self) -> Result<MutexGuard<'_, State>, ControlError> {
         let state = self.at_rest()?;
+        self.forget_suggestion(true);
         self.snaps.disabled().map_or(Ok(state), |why| Err(ControlError(why)))
     }
 
@@ -140,10 +141,33 @@ impl Controller {
         Ok((last.label, done))
     }
 
+    /// What [`Controller::rewind`] would do to the files; or why they would stay as they are.
+    pub fn rewind_preview(&self, n: usize) -> Result<Result<Vec<Preview>, String>, ControlError> {
+        let state = locked(&self.state);
+        if state.agent.is_none() {
+            return refused(WAITS);
+        }
+        let asked = self.messages();
+        if n >= asked.texts.len() {
+            return refused(NO_MESSAGE);
+        }
+        if state.checkpoint.as_ref().is_some_and(|done| !done()) {
+            return Ok(Err("The file checkpoint is still being saved. Only the conversation will be undone.".into()));
+        }
+        if let Some(why) = self.snaps.disabled() {
+            return Ok(Err(why));
+        }
+        let Some(commit) = asked.commit(n) else {
+            return Ok(Err("No saved file checkpoint for this message.".into()));
+        };
+        Ok(self.snaps.preview_restore_to(commit).map_err(|e| e.to_string()))
+    }
+
     /// Back to before the person's message number `n`. `force` overwrites what someone else changed in the files.
     pub fn rewind(&self, n: usize, what: What, force: bool) -> Result<Rewound, ControlError> {
         let mut state = self.at_rest()?;
-        let State { agent: Some(agent), fresh, .. } = &mut *state else { return refused(WAITS) };
+        self.forget_suggestion(true);
+        let State { agent: Some(agent), fresh, journal_size, .. } = &mut *state else { return refused(WAITS) };
         let asked = self.messages();
         let Some(text) = asked.texts.get(n) else { return refused(NO_MESSAGE) };
         let cut = asked.cut(&agent.items, n);
@@ -168,6 +192,7 @@ impl Controller {
             agent.save_meta().map_err(wrong)?;
             write_json(&self.dir.join("messages.json"), &asked.before(n)).map_err(wrong)?;
             *fresh |= cut == 0;
+            *journal_size = super::watch::journal_size(&self.dir);
             if !code && !changes.is_empty() {
                 agent.notes.push(format!(
                     "[harness] the user rewound the conversation to before one of their messages; the files kept the \

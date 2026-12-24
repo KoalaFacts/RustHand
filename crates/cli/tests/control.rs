@@ -126,7 +126,7 @@ fn a_queued_message_waits_for_the_turn_and_a_steering_one_for_the_next_step() {
     asked.recv_timeout(LONG).unwrap();
     let later = d.wait_with("later", Mode::Queue);
     let sooner = d.wait_with("sooner", Mode::Steer);
-    assert_eq!(d.until("queue_changed")["queued_messages"][0]["mode"], "queue");
+    assert_eq!(d.until("queue_changed")["state"]["queued_messages"][0]["mode"], "queue");
     release.send(()).unwrap();
     d.until("idle");
     let sent: Vec<(&Value, &Value)> = d.all("user").iter().map(|e| (&e["text"], &e["queue_id"])).collect();
@@ -326,4 +326,101 @@ fn settings_chosen_while_the_model_works_are_set_when_it_is_done() {
     let kept = read_json(&d.ctl.dir.join("config.json")).unwrap().unwrap();
     assert_eq!((&kept["model"], &kept["next_question"]), (&json!("another"), &json!(true)));
     assert!(truthy(&d.home.load_settings()["next_question"]));
+}
+
+#[test]
+fn a_rewind_is_shown_before_it_is_done() {
+    if no_bash() {
+        return;
+    }
+    let mut d = driven(vec![bash("echo new > a.txt; echo c > c.txt").into(), vec![say("done")].into()]);
+    std::fs::write(d.work.join("a.txt"), "old\n").unwrap();
+    std::fs::write(d.work.join("mine.txt"), "before\n").unwrap();
+    d.turn("change them");
+    std::fs::write(d.work.join("mine.txt"), "my later edit\n").unwrap();
+    let shown = d.ctl.rewind_preview(0).unwrap().unwrap();
+    let files: Vec<(&str, char)> = shown.iter().map(|p| (p.file.path.as_str(), p.file.status)).collect();
+    assert_eq!(files, [("a.txt", 'M'), ("c.txt", 'A')]);
+    assert_eq!(d.read("a.txt").as_deref(), Some("new\n")); // only looked at
+    assert!(d.ctl.rewind_preview(1).is_err());
+    assert_eq!(d.ctl.rewind(0, What::Code, false).unwrap().files, 2);
+    assert_eq!((d.read("a.txt").as_deref(), d.read("mine.txt").as_deref()), (Some("old\n"), Some("my later edit\n")));
+}
+
+#[test]
+fn the_state_says_what_goes_on_and_missed_events_come_again() {
+    let (first, asked, release) = held(vec![say("one two")]);
+    let mut d = driven(vec![first]);
+    let state = d.ctl.state();
+    assert_eq!((&state["busy"], &state["model"], &state["items"]), (&json!(false), &json!("offline"), &json!(0)));
+    assert_eq!((&state["since"], &state["doing"], &state["cost"]), (&Value::Null, &Value::Null, &json!("")));
+    assert_eq!(state["service"], "127.0.0.1");
+    d.start("begin");
+    asked.recv_timeout(LONG).unwrap();
+    let state = d.ctl.state();
+    assert_eq!((&state["busy"], &state["doing"]["kind"]), (&json!(true), &json!("thinking")));
+    assert!(state["since"].as_f64().is_some());
+    release.send(()).unwrap();
+    let idle = d.until("idle");
+    assert_eq!((&idle["state"]["busy"], &idle["state"]["model_calls"]), (&json!(false), &json!(1)));
+    let last = idle["seq"].as_u64().unwrap();
+    assert_eq!(d.ctl.events_after(0).unwrap(), d.seen);
+    assert_eq!(d.ctl.events_after(last - 1).unwrap(), [idle]);
+    assert_eq!((d.ctl.events_after(last), d.ctl.events_after(last + 1)), (Some(vec![]), None));
+    let context = d.ctl.context();
+    let kinds: Vec<&Value> = context["items"].as_array().unwrap().iter().map(|item| &item["kind"]).collect();
+    assert_eq!(kinds, ["user", "reasoning", "assistant", "note"]); // the last is the status line
+    assert_eq!(context["items"][2]["preview"], "one two");
+    let tokens: i64 = context["items"].as_array().unwrap().iter().filter_map(|item| item["tokens"].as_i64()).sum();
+    assert!((tokens - context["tokens"].as_i64().unwrap()).abs() <= 2);
+}
+
+#[test]
+fn a_turn_in_another_window_is_followed_and_gone_on_from() {
+    let (first, asked, release) = held(vec![say("one")]);
+    let mut d = driven(vec![first, vec![say("two")].into()]);
+    let other = Controller::open(&d.home, &d.ctl.dir, &d.work, None).unwrap();
+    other.send("from there", Vec::new(), Mode::Steer).unwrap();
+    asked.recv_timeout(LONG).unwrap();
+    let seen = d.until("external");
+    assert_eq!((&seen["done"], &seen["state"]["elsewhere"]), (&json!(false), &json!(true)));
+    assert_eq!(seen["history"][0]["text"], "from there");
+    assert!(d.ctl.send("meanwhile", Vec::new(), Mode::Steer).unwrap_err().0.contains("another RustHand window"));
+    release.send(()).unwrap();
+    let end = loop {
+        let seen = d.until("external");
+        if seen["done"] == true {
+            break seen;
+        }
+    };
+    assert_eq!((&end["history"][1]["text"], &end["state"]["elsewhere"]), (&json!("one"), &json!(false)));
+    d.turn("and here");
+    let told = d.told(1);
+    assert!(told[0].ends_with("from there") && told[1] == "and here", "{told:?}");
+    other.close();
+}
+
+#[test]
+fn a_next_question_is_suggested_once_and_only_after_a_turn_that_ended_well() {
+    let mut d = driven(vec![vec![say("Fixed it. Want a test?")].into(), vec![say("Add a regression test")].into()]);
+    assert_eq!(d.ctl.state()["suggestion_turn"], Value::Null);
+    d.turn("Fix this failure");
+    let turn = d.ctl.state()["suggestion_turn"].as_str().unwrap().to_string();
+    assert_eq!(d.ctl.suggest("wrong", false)["status"], "stale");
+    assert_eq!(d.ctl.suggest(&turn, false)["status"], "disabled");
+    d.ctl.configure("next_question", json!(true)).unwrap();
+    let before = std::fs::read(d.ctl.dir.join("transcript.json")).unwrap();
+    assert_eq!(d.ctl.suggest(&turn, false)["status"], "pending");
+    let told = d.until("suggestion");
+    assert_eq!((&told["status"], &told["text"]), (&json!("ready"), &json!("Add a regression test")));
+    assert_eq!(d.ctl.suggest(&turn, false)["text"], "Add a regression test");
+    assert_eq!(std::fs::read(d.ctl.dir.join("transcript.json")).unwrap(), before);
+    d.ctl.close();
+    // the same after a restart, without another request
+    let again = Controller::open(&d.home, &d.ctl.dir, &d.work, None).unwrap();
+    assert_eq!(again.state()["suggestion_turn"], json!(turn));
+    assert_eq!(again.suggest(&turn, false)["text"], "Add a regression test");
+    assert_eq!(d.srv.requests().len(), 2);
+    again.rewind(0, What::Conversation, false).unwrap();
+    assert_eq!(again.suggest(&turn, false)["status"], "stale");
 }
