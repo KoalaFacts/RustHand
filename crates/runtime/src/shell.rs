@@ -53,17 +53,28 @@ fn on_path(env: &Env, name: &str) -> Option<PathBuf> {
     path_dirs(env).into_iter().map(|dir| dir.join(name)).find(runnable)
 }
 
-/// The program a person means by `name`: as it is when it has a folder in it, else from PATH.
+/// The program a person means by `name`: as it is when it has a folder in it, else from PATH, whose folders count in
+/// their order. On Windows npm installs a launcher `name.cmd`, beside a shell script `name` that is no program there.
 pub fn find_program(name: &str) -> Option<PathBuf> {
-    let endings: &[&str] = if cfg!(windows) { &["", ".exe", ".cmd", ".bat", ".com"] } else { &[""] };
-    let names = || endings.iter().map(|ending| format!("{name}{ending}"));
-    if Path::new(name).components().count() > 1 {
-        return names().map(PathBuf::from).find(|p| p.is_file());
+    let folder = Path::new(name).components().count() > 1;
+    let mut names = Vec::new();
+    if !cfg!(windows) || folder || Path::new(name).extension().is_some() {
+        names.push(name.to_string());
     }
-    // a file without an ending is not a program on Windows (npm puts shell scripts beside its .cmd files)
-    let programs = names().filter(|n| !cfg!(windows) || Path::new(n).extension().is_some());
+    if cfg!(windows) {
+        names.extend(["exe", "cmd", "bat", "com"].map(|ending| format!("{name}.{ending}")));
+    }
+    if folder {
+        return names.into_iter().map(PathBuf::from).find(|p| p.is_file());
+    }
     let env = shellenv::current();
-    programs.into_iter().find_map(|name| on_path(&env, &name))
+    if !cfg!(windows) {
+        return on_path(&env, name);
+    }
+    path_dirs(&env)
+        .into_iter()
+        .flat_map(|dir| names.iter().map(move |n| dir.join(n)).collect::<Vec<_>>())
+        .find(|p| p.is_file())
 }
 
 /// Where Git for Windows' bash can be, best first: on PATH, beside the git on PATH, then where its installers put it.

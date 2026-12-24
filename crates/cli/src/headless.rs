@@ -1,6 +1,7 @@
 //! `rusthand -p TASK`: one task without the interface. What the agent does goes to stderr (or, with `--json`, to
 //! stdout as one event per line), its final reply to stdout.
 
+use crate::agentcli::{self, AgentCli};
 use crate::context::project_files;
 use crate::hooks;
 use crate::session::New;
@@ -12,12 +13,12 @@ use rusthand_runtime::calltrace::trace_dir;
 use rusthand_runtime::control::Control;
 use rusthand_runtime::errors::CallError;
 use rusthand_runtime::pyjson::dumps_unicode;
-use rusthand_runtime::util::{py_str, truthy};
+use rusthand_runtime::util::{py_str, read_json, truthy};
 use serde_json::{json, Value};
 use std::error::Error;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 /// Of the events `-p --json` prints; raised when an event changes its meaning or loses a field.
 const JSON_SCHEMA: u32 = 1;
@@ -75,11 +76,18 @@ pub fn run(home: &Home, cwd: &Path, print: Print) -> Result<i32, Box<dyn Error +
                 eprintln!("Ignored for a resumed session: {}.", flags.join(", "));
             }
             overrides.retain(|k, _| !["provider", "api_base", "api_key_env"].contains(&k.as_str()));
-            work(home, &dir, Some((task, overrides)), print.json)?
+            match read_json(&dir.join("config.json"))?.as_ref().and_then(Value::as_object).and_then(agentcli::of) {
+                Some(cli) => delegate(home, cli, &dir, (task, overrides), print.json, true)?,
+                None => work(home, &dir, Some((task, overrides)), print.json)?,
+            }
         }
         None => {
+            let cli = agentcli::of(&home.new_config(cwd, false, &print.overrides)?);
             let Some(dir) = start(home, cwd, task, print.overrides, print.json)? else { return Ok(2) };
-            work(home, &dir, None, print.json)?
+            match cli {
+                Some(cli) => delegate(home, cli, &dir, (task, Config::new()), print.json, false)?,
+                None => work(home, &dir, None, print.json)?,
+            }
         }
     };
     match ended {
@@ -100,7 +108,9 @@ fn start(
     json: bool,
 ) -> Result<Option<PathBuf>, Box<dyn Error + Send + Sync>> {
     let trusted = home.trust(cwd) == Some(true);
-    if !trusted && (!project_files(cwd).is_empty() || home.skills(cwd, true) != home.skills(cwd, false)) {
+    // an agent program finds a project's instructions by itself, and decides by its own rules
+    let program = agentcli::of(&home.new_config(cwd, false, &overrides)?).is_some();
+    if !program && !trusted && (!project_files(cwd).is_empty() || home.skills(cwd, true) != home.skills(cwd, false)) {
         // Nobody is asked here, so without this line the project's instructions would just quietly be missing.
         eprintln!(
             "This folder is not trusted, so its AGENTS.md and project skills are left out. To load them, run \
@@ -122,6 +132,9 @@ fn start(
         }
         return Ok(None);
     }
+    if program {
+        return Ok(Some(dir));
+    }
     let task = expand(home, cwd, task, trusted, OWN).unwrap_or_else(|| task.to_string());
     std::fs::write(dir.join("task.md"), format!("{}{task}\n", home.context_block(cwd, trusted)))?;
     Ok(Some(dir))
@@ -142,6 +155,94 @@ fn stop_on_interrupt(control: Control) {
     });
 }
 
+/// Show what the agent does while it works: as events on stdout, or as lines on stderr.
+fn show_activity(agent: &mut Agent, dir: &Path, json: bool, resumed: bool) {
+    if json {
+        emit(
+            json!({"type": "session", "schema": JSON_SCHEMA, "id": dir.file_name().unwrap_or_default().to_string_lossy(),
+            "path": dir.to_string_lossy(), "version": VERSION, "resumed": resumed}),
+        );
+        agent.link.observer = Some(Box::new(|kind, data| {
+            if let Some(event) = json_event(kind, data) {
+                emit(event);
+            }
+        }));
+    } else {
+        let mut activity = Activity::default();
+        agent.link.observer = Some(Box::new(move |kind, data| activity.show(kind, data)));
+    }
+}
+
+/// Have an agent program answer a message, in a new session or an earlier one. Returns what [`work`] does.
+fn delegate(
+    home: &Home,
+    cli: &AgentCli,
+    dir: &Path,
+    (message, overrides): (&str, Config),
+    json: bool,
+    resumed: bool,
+) -> Result<(i32, String), Box<dyn Error + Send + Sync>> {
+    let session = dir.to_string_lossy();
+    let Some(program) = cli.find() else {
+        eprintln!("{}", cli.missing());
+        if json {
+            emit(json!({"type": "result", "status": "error", "summary": cli.missing(), "session": session}));
+        }
+        return Ok((2, String::new()));
+    };
+    let mut agent = Agent::new(dir)?;
+    agent.link.log_to_stderr = false;
+    agent.load_config()?;
+    if let Some(cfg) = agent.cfg.as_object_mut() {
+        cfg.extend(overrides);
+    }
+    let workdir = PathBuf::from(agent.cfg["workdir"].as_str().unwrap_or("."));
+    stop_on_interrupt(agent.control.clone());
+    show_activity(&mut agent, dir, json, resumed);
+    let trusted = home.trust(&workdir) == Some(true);
+    let message = expand(home, &workdir, message, trusted, OWN).unwrap_or_else(|| message.to_string());
+    let ended = match agentcli::run(cli, &program, &mut agent, &message) {
+        Ok(ended) => ended,
+        Err(RunError::Stopped(CallError::Cancelled)) => {
+            agent.interrupted()?;
+            agent.finish("interrupted", "interrupted by the user")?;
+            eprintln!("Interrupted.");
+            return Ok((130, String::new()));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    // it can have answered all the same, and ended without an error: that must not hide what was not done
+    if !ended.denied.is_empty() {
+        eprintln!("{} did not allow:", cli.label);
+        for line in &ended.denied {
+            eprintln!("  ✗ {line}");
+        }
+        eprintln!("{}", cli.allow);
+    }
+    let status = match (ended.ok, resumed) {
+        (false, _) => "error",
+        (true, true) => "replied",
+        (true, false) => "done",
+    };
+    let model = [&agent.meta["cli_model"], &agent.cfg["model"]].into_iter().find(|m| truthy(m)).cloned();
+    let used = &ended.usage;
+    if json {
+        let usage = json!({"input_tokens": used.input, "cached_tokens": used.cached,
+            "cache_write_tokens": used.written, "output_tokens": used.output, "cost_usd": used.cost});
+        emit(json!({"type": "result", "status": status, "summary": ended.summary, "session": session,
+            "provider": cli.id, "model": model, "usage": usage, "denied": ended.denied}));
+        return Ok((i32::from(!ended.ok), String::new()));
+    }
+    let mut parts = vec![cli.label.to_string()];
+    parts.extend(model.map(|m| py_str(&m)));
+    if let (Some(input), Some(output)) = (used.input, used.output) {
+        parts.push(format!("in {} out {}", short_count(input as f64), short_count(output as f64)));
+    }
+    parts.extend(used.cost.map(|c| format!("≈${c:.2} at API prices")));
+    eprintln!("{} · {status} · session {session}", parts.join(" · "));
+    Ok((i32::from(!ended.ok), ended.summary))
+}
+
 /// Run a session. A new one works on its task.md; an earlier one gets `message` as its next message, with the settings
 /// for this run, and ends when the model replies. Returns the exit code and what to print of the result.
 fn work(
@@ -159,23 +260,7 @@ fn work(
     };
     stop_on_interrupt(agent.control.clone());
     hooks::attach(home, &mut agent, &workdir);
-    let activity = Arc::new(Mutex::new(Activity::default()));
-    if json {
-        emit(
-            json!({"type": "session", "schema": JSON_SCHEMA, "id": dir.file_name().unwrap_or_default().to_string_lossy(),
-            "path": dir.to_string_lossy(), "version": VERSION, "resumed": message.is_some()}),
-        );
-        agent.link.observer = Some(Box::new(|kind, data| {
-            if let Some(event) = json_event(kind, data) {
-                emit(event);
-            }
-        }));
-    } else {
-        let activity = activity.clone();
-        agent.link.observer = Some(Box::new(move |kind, data| {
-            activity.lock().unwrap_or_else(|e| e.into_inner()).show(kind, data);
-        }));
-    }
+    show_activity(&mut agent, dir, json, message.is_some());
     let outcome = match message {
         None => agent.run().map(|code| {
             let status = py_str(&agent.meta["status"]);
@@ -245,6 +330,8 @@ fn json_event(kind: &str, data: &Value) -> Option<Value> {
         "model_call" => json!({"type": kind, "turn": data["turn"]}),
         "tool_start" => json!({"type": kind, "name": data["name"], "args": data["args"]}),
         "tool_end" => json!({"type": kind, "name": data["name"], "result": py_str(&data["result"])}),
+        "denied" => json!({"type": kind, "name": data["name"], "args": data["args"], "message": data["message"]}),
+        "cli_notice" => json!({"type": "notice", "message": data["message"]}),
         "transcript_edit" => with("context_edit"),
         "retry" | "transport_fallback" | "compaction_start" | "compaction" | "compaction_failed" => with(kind),
         _ => return None,
@@ -273,17 +360,27 @@ impl Activity {
             "model_call" => self.said.clear(),
             "tool_start" => {
                 let said = std::mem::take(&mut self.said);
-                let command =
-                    data["args"]["command"].as_str().map_or_else(|| py_str(&data["name"]), |c| format!("$ {c}"));
+                let command = match (data["shown"].as_str(), data["args"]["command"].as_str()) {
+                    (Some(shown), _) => shown.to_string(),
+                    (None, Some(command)) => format!("$ {command}"),
+                    (None, None) => py_str(&data["name"]),
+                };
                 return [said.trim(), &command].into_iter().filter(|s| !s.is_empty()).map(String::from).collect();
             }
             "tool_end" => {
+                // an agent program says whether a tool failed; what it denied has a line of its own
+                if let Some(failed) = data.get("failed") {
+                    let why = failed.as_str().filter(|why| !why.is_empty() && data["denied"] != true);
+                    return why.map(|why| format!("  {why}")).into_iter().collect();
+                }
                 let result = py_str(&data["result"]);
                 let last = result.trim_end().lines().last().unwrap_or_default();
                 if !last.starts_with("[exit 0,") {
                     return vec![format!("  {last}")];
                 }
             }
+            "denied" => return vec![format!("  ✗ not allowed: {}", py_str(&data["shown"]))],
+            "cli_notice" => return vec![format!("  ! {}", py_str(&data["message"]))],
             "retry" | "transport_fallback" | "compaction_failed" => {
                 self.said.clear(); // the attempt's text is taken back
                 return data["message"].as_str().map(String::from).into_iter().collect();

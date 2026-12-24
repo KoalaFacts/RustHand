@@ -45,6 +45,9 @@ Phase 7: web interface, server side
 - `control`: messages that wait, settings, stopping, `!command`; `control/files`: undo, rewind (with a preview), branch; `control/state`: what an
   interface shows, the context view; `control/watch`: a turn of another process followed, the next question; events are numbered and the last 500
   come again; tests/control.rs
+- `agentcli` (not upstream, D16): Claude Code, Codex and Antigravity as connections, for `-p`, `--json`, `-c` and
+  `--resume`; `use`, `doctor`. Tried live on Windows on 2026-12-22 with Claude Code 2.1.354, Codex 0.179.0 and
+  Antigravity 1.6.1. The tests use scripts in their place
 
 ## Next (first unticked box in PLAN.md section 5)
 - Phase 7: `server.rs`
@@ -72,6 +75,10 @@ Phase 7: web interface, server side
   MCP server is reached over 127.0.0.1 with a secret kept in the person's folder, not over a Unix socket, and so
   are an ACP client's servers, which run in the `acp` process itself, not in a worker each; the session does not take up a new context window that a refreshed model list gives it; the list of models is
   fetched when it is first asked for, not at the start.
+
+- `agentcli`: Codex reports what its sandbox blocked only as a failed command, so RustHand cannot call that a denial.
+  Codex refuses to work outside a Git repository (`--skip-git-repo-check` is not passed). Antigravity's `ERROR` step
+  state and `denied_actions` are not in its documentation and may change.
 
 ## Windows, for real
 The owner's computer has Rust (stable, MSVC) and Git for Windows. With the owner's agreement the run of 2026-12-22 ran

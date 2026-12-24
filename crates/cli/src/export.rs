@@ -396,9 +396,13 @@ pub fn markdown(dir: &Path) -> String {
             true => "cost unknown".to_string(),
             false => format!("${:.2} at API prices", meta["cost_usd"].as_f64().unwrap_or(0.0)),
         };
+        // an agent program does not say how many it made
+        let calls = match crate::agentcli::by_id(provider) {
+            Some(_) => String::new(),
+            None => format!("{} model calls · ", count("model_calls")),
+        };
         let line = format!(
-            "{} model calls · {} tool calls · input {} tokens ({share:.0}% cached) · output {} · {cost}",
-            count("model_calls"),
+            "{calls}{} tool calls · input {} tokens ({share:.0}% cached) · output {} · {cost}",
             count("tool_calls"),
             commas(count("input_tokens")),
             commas(count("output_tokens"))
