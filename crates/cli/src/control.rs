@@ -743,6 +743,7 @@ impl Controller {
             snaps: Some(self.snaps.clone()),
             dir: self.dir.clone(),
             said: self.events.said.clone(),
+            cli: None,
         };
         let mut ended = turn::run(agent, synced, job);
         self.events.stop_tail();

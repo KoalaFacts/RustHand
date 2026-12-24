@@ -42,6 +42,35 @@ fn fake_server() {
     std::process::exit(0);
 }
 
+#[test]
+fn a_fork_does_not_turn_a_clients_server_into_the_persons_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home(dir.path().join("home"));
+    let work = dir.path().join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let new = || rusthand_app::session::New { cwd: Some(&work), ..Default::default() };
+    let session = home.create(new()).unwrap();
+    let specs = json!({"files": {"url": "http://127.0.0.1:1/mcp"}}).as_object().unwrap().clone();
+    let broker = Broker::open(&session, specs).unwrap();
+    // the person adds one of the same name later on
+    let mine = json!({"files": {"url": "http://127.0.0.1:1/mine"}, "own": {"url": "http://127.0.0.1:1/own"}});
+    home.save_setting("mcp_servers", mine).unwrap();
+    let branch = home.fork(&session, Default::default()).unwrap();
+    let again = home.fork(&branch, Default::default()).unwrap();
+    for fork in [&branch, &again] {
+        let known = servers(&home.load_settings(), fork).unwrap();
+        assert_eq!(known["files"]["_acp_removed"], true, "{known:?}");
+        assert!(known["own"]["_acp"].is_null());
+        let mut client = open(&home, "files", &known["files"], Duration::from_secs(5)).unwrap();
+        assert!(client.tools().unwrap_err().0.contains("no longer supplied"));
+    }
+    assert_eq!(servers(&home.load_settings(), &session).unwrap()["files"]["_acp_removed"], false);
+    drop(broker);
+    let plain = home.create(new()).unwrap();
+    let plain = home.fork(&plain, Default::default()).unwrap();
+    assert!(servers(&home.load_settings(), &plain).unwrap()["files"]["_acp"].is_null());
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
     Plain,

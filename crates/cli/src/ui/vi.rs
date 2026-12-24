@@ -575,7 +575,7 @@ fn object(b: &Buffer, around: bool, kind: char) -> Option<Range<usize>> {
         }
         '"' | '\'' | '`' => {
             let quotes: Vec<usize> = text[start..end].match_indices(kind).map(|(i, _)| start + i).collect();
-            let (from, to) = quotes.chunks_exact(2).map(|p| (p[0], p[1])).find(|(_, to)| *to >= at)?;
+            let (from, to) = quotes.as_chunks().0.iter().map(|[from, to]| (*from, *to)).find(|(_, to)| *to >= at)?;
             Some(if around { from..to + 1 } else { from + 1..to })
         }
         'p' => {

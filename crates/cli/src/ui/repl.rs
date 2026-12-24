@@ -6,6 +6,7 @@
 
 use super::area::{Act, Area, Scene, View};
 use super::ask::{Answer, Entry, Pick, Picker, Wait};
+use super::attachments::Composed;
 use super::keys::{Input, Mouse};
 use super::meter::{self, Kind, Slam};
 use super::palette::Palette;
@@ -16,6 +17,7 @@ use super::text::{fit, line_width, span, Style};
 use super::theme::{self, Follow};
 use super::turn::{self, Ended, Job, Outcome};
 use super::{editor, slash};
+use crate::agentcli::{self, AgentCli, Usage};
 use crate::clipboard;
 use crate::context::short_path;
 use crate::export;
@@ -103,6 +105,10 @@ pub struct Repl {
     /// Messages waiting for the model's next step, as they were typed; and what the model gets of each.
     queued: Vec<String>,
     sent_as: HashMap<String, String>,
+    /// What an agent program is told with the next message: it cannot be told while it works.
+    told_next: Vec<String>,
+    /// The agent program did not let its model do something this turn.
+    denied: bool,
     /// Goes into the input next.
     pub(super) prefill: String,
     /// Nothing was sent in this session yet: the first message carries the context.
@@ -159,6 +165,8 @@ impl Repl {
             working: None,
             queued: Vec::new(),
             sent_as: HashMap::new(),
+            told_next: Vec::new(),
+            denied: false,
             prefill: String::new(),
             fresh: true,
             resumed: false,
@@ -183,6 +191,11 @@ impl Repl {
 
     pub(super) fn meta(&self) -> &Value {
         self.agent.as_ref().map_or(&self.meta, |agent| &agent.meta)
+    }
+
+    /// The agent program this session is with, when it is with one.
+    pub(super) fn cli(&self) -> Option<&'static AgentCli> {
+        agentcli::by_id(self.cfg()["provider"].as_str()?)
     }
 
     /// The agent, while it is here. What needs it is not offered while the model works.
@@ -210,7 +223,16 @@ impl Repl {
         agent.login_hint = "/login".into(); // a failed sign-in is fixed from here
         agent.link.steerable = true;
         hooks::attach(&self.home, &mut agent, &self.cwd);
-        self.resumed = agent.start()?;
+        let config = read_json(&dir.join("config.json"))?.unwrap_or_default();
+        let cli = config["provider"].as_str().and_then(agentcli::by_id);
+        self.resumed = match cli {
+            // it is no provider: there is no model here to call
+            Some(_) => {
+                agent.load_config()?;
+                agent.load_state()?
+            }
+            None => agent.start()?,
+        };
         self.fresh = !self.resumed || agent.items.is_empty();
         let (sender, said) = (self.sender.clone(), self.said.clone());
         agent.link.observer = Some(Box::new(move |kind, data| {
@@ -228,17 +250,21 @@ impl Repl {
         }));
         let workdir = agent.cfg["workdir"].as_str().filter(|d| !d.is_empty()).map_or(self.cwd.clone(), PathBuf::from);
         self.snaps = Some(Arc::new(Snapshots::new(&self.home, dir, &workdir)));
-        self.renderer.server = host_of(&agent.cfg["api_base"]);
+        self.renderer.server = cli.map_or_else(|| host_of(&agent.cfg["api_base"]), |cli| cli.label.into());
         self.control = agent.control.clone();
         self.agent = Some(agent);
         self.dir = dir.into();
         (self.checkpoint, self.estimate) = (None, None);
-        (self.titled, self.undo_warned) = (false, false);
+        (self.titled, self.undo_warned, self.denied) = (false, false, false);
+        self.told_next.clear();
         Ok(())
     }
 
     pub(super) fn trusted(&self) -> bool {
-        self.cfg()["project_instructions"] != false
+        match self.cli() {
+            Some(_) => self.home.trust(&self.cwd) == Some(true),
+            None => self.cfg()["project_instructions"] != false,
+        }
     }
 
     pub(super) fn credentials_problem(&self) -> Option<String> {
@@ -247,6 +273,9 @@ impl Repl {
 
     /// The first time in a folder: whether the person trusts what is in it. False when they backed out.
     fn ask_trust(&mut self) -> Result<bool> {
+        if let Some(cli) = agentcli::of(&self.home.new_config(&self.cwd, true, &self.overrides)?) {
+            return self.ask_trust_for(cli);
+        }
         if self.home.trust(&self.cwd).is_some() {
             return Ok(true);
         }
@@ -268,10 +297,31 @@ impl Repl {
         Ok(true)
     }
 
+    /// An agent program reads the folder's instructions and settings by itself, and one that is started for a single
+    /// message does not ask about the folder: without a yes it is not started there.
+    fn ask_trust_for(&mut self, cli: &AgentCli) -> Result<bool> {
+        if self.home.trust(&self.cwd) == Some(true) {
+            return Ok(true);
+        }
+        let subtitle = format!(
+            "{}\n{} reads this folder's own instructions and settings, and works in it with its own permissions. It is \
+             not asked about the folder again.",
+            crate::context::project_key(&self.cwd),
+            cli.label
+        );
+        let start = format!("start {} here", cli.label);
+        let rows = [("Yes, I trust this folder", start.as_str()), ("No", "leave")];
+        if self.choose("Do you trust the files in this folder?", &subtitle, &rows) != Some(0) {
+            return Ok(false);
+        }
+        self.home.set_trust(&self.cwd, true)?;
+        Ok(true)
+    }
+
     /// Run the session until the person leaves it. Returns the exit code.
     pub fn run(&mut self, start: Start) -> Result<i32> {
         self.screen.mouse(self.mouse);
-        let auto = theme::named(&self.theme_setting).is_none();
+        let auto = theme::named(&self.theme_setting).is_none() && self.screen.answers();
         let ask = self.follow.set(auto);
         self.screen.say(&ask);
         if auto {
@@ -321,7 +371,10 @@ impl Repl {
         }
         self.page();
         let mut first = start.first.filter(|first| !first.trim().is_empty());
-        if self.credentials_problem().is_some() {
+        if let Some((_, why)) = self.cli().zip(self.credentials_problem()) {
+            self.say(&why, Ink::Err);
+            self.area.start(first.take().as_deref().unwrap_or_default());
+        } else if self.credentials_problem().is_some() {
             // the ways to sign in are offered once; a first message waits in the input meanwhile
             self.area.start(first.take().as_deref().unwrap_or_default());
             self.login()?;
@@ -362,14 +415,14 @@ impl Repl {
         parts.join(" · ")
     }
 
-    /// "$1.23"; on a ChatGPT plan, what it would have cost, and `long` says so.
+    /// "$1.23"; on a ChatGPT plan or with an agent program, what it would have cost, and `long` says so.
     pub(super) fn cost(&self, long: bool) -> String {
         let meta = self.meta();
         if meta["cost_known"] == false || !truthy(&meta["input_tokens"]) {
             return String::new();
         }
         let cost = meta["cost_usd"].as_f64().unwrap_or(0.0);
-        match meta["auth"] == "chatgpt" {
+        match at_api_prices(meta) {
             true => format!("≈${cost:.2}{}", if long { " at API prices" } else { "" }),
             false => format!("${cost:.2}"),
         }
@@ -382,7 +435,8 @@ impl Repl {
         if !self.resumed || self.agent.as_ref().is_none_or(|agent| agent.items.is_empty()) {
             return;
         }
-        let mut said = format!("Resumed · {} model calls so far · {}", py_str(&self.meta()["turn"]), self.model());
+        let what = if self.cli().is_some() { "messages" } else { "model calls" };
+        let mut said = format!("Resumed · {} {what} so far · {}", py_str(&self.meta()["turn"]), self.model());
         if let Some(share) = self.share() {
             said += &format!(" · {:.0}% context", share * 100.0);
         }
@@ -406,7 +460,7 @@ impl Repl {
     fn banner(&mut self) {
         let mut extra = vec![self.account()];
         let provider = text(&self.config(), "provider").unwrap_or_default().to_string();
-        if !provider.is_empty() && provider != rusthand_runtime::providers::RESPONSES {
+        if self.cli().is_none() && !provider.is_empty() && provider != rusthand_runtime::providers::RESPONSES {
             extra.insert(0, provider);
         }
         let (model, folder) = (self.model(), short_path(&self.cwd));
@@ -433,6 +487,12 @@ impl Repl {
 
     pub(super) fn model(&self) -> String {
         let cfg = self.cfg();
+        if let Some(cli) = self.cli() {
+            // what the person chose, else what the program said it took
+            let model = cfg["model"].as_str().or(self.meta()["cli_model"].as_str());
+            let parts = [Some(cli.label), model, cfg["reasoning_effort"].as_str()];
+            return parts.into_iter().flatten().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ");
+        }
         format!("{} · {}", py_str(&cfg["model"]), py_str(&cfg["reasoning_effort"]))
     }
 
@@ -456,6 +516,7 @@ impl Repl {
         self.renderer.screen = height;
         self.renderer.log.set_columns(columns);
         let palette = self.palette();
+        let later = self.cli().is_some();
         let view = match &self.question {
             Some(question) => {
                 let room = height.saturating_sub(1).max(1);
@@ -477,7 +538,7 @@ impl Repl {
                 let activity = self.working.as_ref().map(|working| {
                     let seconds = working.since.elapsed().as_secs_f64();
                     let queued = &self.queued;
-                    self.renderer.activity(&Turn { seconds, stopping: working.stopping, queued, columns })
+                    self.renderer.activity(&Turn { seconds, stopping: working.stopping, queued, later, columns })
                 });
                 let model = self.model();
                 let spent = self.meta()["cost_usd"].as_f64().unwrap_or(0.0) >= 0.01;
@@ -485,6 +546,7 @@ impl Repl {
                 let level = self.share();
                 let activity = activity.unwrap_or_default();
                 (self.area.busy, self.area.queued) = (self.working.is_some(), !self.queued.is_empty());
+                self.area.later = later;
                 self.area.scrolled = self.renderer.log.scrolled();
                 let scene = Scene { palette, activity: &activity, model: &model, level, cost: &cost };
                 self.area.draw(columns, height, &scene)
@@ -597,6 +659,9 @@ impl Repl {
     }
 
     pub(super) fn follow_terminal(&mut self, on: bool) {
+        if !self.screen.answers() {
+            return;
+        }
         let said = self.follow.set(on);
         self.screen.say(&said);
         if on {
@@ -872,6 +937,11 @@ impl Repl {
                 }
             }
         }
+        if let Some((_, why)) = self.cli().filter(|_| !self.busy()).zip(self.credentials_problem()) {
+            self.say(&why, Ink::Err);
+            self.prefill = text.into();
+            return Ok(false);
+        }
         if !self.busy() && self.credentials_problem().is_some() {
             self.area.restore(text); // the message waits in the input while the person signs in
             if self.login()? {
@@ -879,7 +949,22 @@ impl Repl {
             }
             return Ok(false);
         }
-        let sent = self.area.attached.compose(&message, &self.cwd, self.most_image_bytes());
+        let sent = match self.cli() {
+            None => self.area.attached.compose(&message, &self.cwd, self.most_image_bytes()),
+            Some(cli) => match self.area.attached.by_path(&message) {
+                Some(text) => Composed { text, ..Composed::default() },
+                None => {
+                    let said = format!(
+                        "{} is sent text only: save the image from the clipboard as a file and name its path. Your \
+                         message is back in the input.",
+                        cli.label
+                    );
+                    self.renderer.notice(&said, Ink::Warn);
+                    self.prefill = text.into();
+                    return Ok(false);
+                }
+            },
+        };
         if self.busy() {
             if !sent.images.is_empty() {
                 let said =
@@ -907,6 +992,11 @@ impl Repl {
         let Some(mut agent) = self.agent.take() else { return Err("the model is working".into()) };
         self.control.reset();
         self.renderer.streamed = 0;
+        let cli = agent.cfg["provider"].as_str().and_then(agentcli::by_id);
+        if cli.is_some() {
+            self.renderer.event("model_call", &Value::Null); // it tells of none of its own
+        }
+        self.denied = false;
         self.working = Some(Working { since: Instant::now(), stopping: false });
         // turns run meanwhile by another RustHand on this session come first
         let synced = agent.sync();
@@ -916,12 +1006,13 @@ impl Repl {
             .as_ref()
             .map(|snaps| turn::checkpoint(snaps, &self.dir, &self.records, agent.items.len(), &message));
         self.checkpoint = checkpoint.clone();
-        let context = std::mem::take(&mut self.fresh).then(|| {
+        // an agent program collects what there is to know about the folder by itself
+        let context = (std::mem::take(&mut self.fresh) && cli.is_none()).then(|| {
             let (home, cwd, trusted) = (self.home.clone(), self.cwd.clone(), self.trusted());
             Box::new(move || home.context_block(&cwd, trusted)) as turn::Context
         });
         let (snaps, dir, said) = (self.snaps.clone(), self.dir.clone(), self.said.clone());
-        let job = Job { message, images, context, checkpoint, snaps, dir, said };
+        let job = Job { message, images, context, checkpoint, snaps, dir, said, cli };
         let sender = self.sender.clone();
         std::thread::Builder::new().name("turn".into()).spawn(move || {
             let _ = sender.send(Msg::Ended(Box::new(turn::run(agent, synced, job))));
@@ -955,6 +1046,7 @@ impl Repl {
                 self.meta = meta;
             }
         }
+        self.denied |= kind == "denied";
         if kind == "transcript_edit" {
             let first = self.held.is_none();
             if self.context_edited(&data, first) {
@@ -986,7 +1078,8 @@ impl Repl {
     }
 
     fn ended(&mut self, ended: Ended) {
-        let Ended { agent, outcome, seconds, .. } = ended;
+        let Ended { mut agent, outcome, seconds, usage, .. } = ended;
+        agent.notes.append(&mut self.told_next);
         self.agent = Some(agent);
         self.working = None;
         let mut fine = false;
@@ -1002,7 +1095,7 @@ impl Repl {
                 self.renderer.close_line();
                 self.undo_off();
                 if fine {
-                    self.renderer.worked(Some(seconds));
+                    self.renderer.worked(Some(seconds), &used(usage.as_ref()));
                 } else {
                     let said = match status.as_str() {
                         "context_full" => format!(
@@ -1016,6 +1109,9 @@ impl Repl {
                 }
                 self.after_turn(&status, seconds, fine);
             }
+        }
+        if let Some(cli) = self.cli().filter(|_| self.denied) {
+            self.renderer.notice(&format!("{} did not allow everything. {}", cli.label, cli.allow), Ink::Warn);
         }
         let left: Vec<String> = self.control.take_pending(None).into_iter().map(|(text, _)| text).collect();
         if fine && !left.is_empty() {
@@ -1133,7 +1229,16 @@ impl Repl {
             return Ok(());
         }
         let shared = format!("I ran this command myself:\n$ {command}\n{}\n[exit {code}]", output.trim_end());
+        let cli = self.cli().is_some();
         let later = match self.agent.as_mut() {
+            Some(agent) if cli => {
+                agent.notes.push(shared);
+                "with your next message"
+            }
+            None if cli => {
+                self.told_next.push(shared);
+                "with your next message"
+            }
             Some(agent) => {
                 agent.add_user_context(&shared)?;
                 "with your next message"
@@ -1146,6 +1251,24 @@ impl Repl {
         self.say(&format!("The model will see this output {later} (!! runs without sharing)."), Ink::Dim);
         Ok(())
     }
+}
+
+/// Whether the cost is what the use would have cost, and not what is paid.
+pub(super) fn at_api_prices(meta: &Value) -> bool {
+    meta["auth"].as_str().is_some_and(|auth| auth == "chatgpt" || agentcli::by_id(auth).is_some())
+}
+
+/// What an agent program says a turn used, as the end of the turn's receipt.
+fn used(usage: Option<&Usage>) -> String {
+    let Some(usage) = usage else { return String::new() };
+    let mut said = String::new();
+    if let (Some(input), Some(output)) = (usage.input, usage.output) {
+        said += &format!(" · {} in · {} out", short_count(input as f64), short_count(output as f64));
+    }
+    if let Some(cost) = usage.cost {
+        said += &format!(" · ≈${cost:.2} at API prices");
+    }
+    said
 }
 
 /// Who a session talks to, by host name.

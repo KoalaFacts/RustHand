@@ -10,6 +10,7 @@ mod events;
 mod run;
 
 pub use events::Usage;
+pub(crate) use run::shown;
 pub use run::{run, Ended};
 
 use crate::settings::{provider_of, text, Config};

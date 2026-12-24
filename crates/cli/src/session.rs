@@ -182,6 +182,7 @@ impl Home {
         let interactive = source.data.get("interactive").is_none_or(truthy);
         let no_project = source.project().is_none();
         let new = self.create(New { cwd: Some(&cwd), interactive, no_project, ..New::default() })?;
+        crate::acp_mcp::forget(dir, &new).map_err(|e| e.0)?;
         for name in ["config.json", "prompt.md", "snapshots.json", "images", "snapshots.git"] {
             copy(&dir.join(name), &new.join(name))?;
         }

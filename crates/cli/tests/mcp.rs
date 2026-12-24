@@ -323,7 +323,10 @@ fn a_session_is_told_the_servers_and_the_model_reaches_one_with_a_command() {
     assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
     let bodies = srv.bodies();
     let first = bodies[0]["input"].to_string();
-    assert!(first.contains("<mcp_servers>") && first.contains(&format!("{program} mcp tools <server>")), "{first}");
+    // on Windows Cargo puts the programs it built on PATH, and then the name is enough
+    let named =
+        [program.as_str(), "`rusthand"].iter().any(|name| first.contains(&format!("{name} mcp tools <server>")));
+    assert!(first.contains("<mcp_servers>") && named, "{first}");
     assert_eq!(bodies[0]["tools"].as_array().unwrap().len(), 1); // no tool was added
     let output = bodies[1]["input"].to_string();
     assert!(output.contains("from the model | roots: -32601 | token: secret-1\\n[exit 0"), "{output}");

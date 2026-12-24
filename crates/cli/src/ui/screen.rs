@@ -2,7 +2,7 @@
 //! runs (the alternate one, so the shell's stays as it was) and leaves the conversation in the scrollback at the end.
 
 use super::keys::Input;
-use super::text::{line_width, Line, Rgb, Style};
+use super::text::{line_width, visible, Line, Rgb, Style};
 use std::fmt::Write as _;
 use std::io::{self, IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,6 +22,11 @@ pub trait Screen {
 
     /// Say something to the terminal that is not shown.
     fn say(&mut self, sequence: &str);
+
+    /// Whether what the terminal answers comes back as an answer. Where it does not, it must not be asked anything.
+    fn answers(&self) -> bool {
+        true
+    }
 
     fn mouse(&mut self, on: bool);
 
@@ -106,7 +111,8 @@ fn encoded(line: &Line, colors: Colors) -> String {
             out += &sgr(part.style, colors);
             style = part.style;
         }
-        out += &part.text;
+        // a line break here would move everything below it
+        out += &visible(part.text.replace('\n', "␊"));
     }
     if style != Style::PLAIN {
         out += "\x1b[0m";
@@ -218,6 +224,11 @@ impl Drop for Tty {
 }
 
 impl Screen for Tty {
+    /// On Windows the console gives a terminal's answer to `crossterm` as if it was typed.
+    fn answers(&self) -> bool {
+        !cfg!(windows)
+    }
+
     fn size(&self) -> (usize, usize) {
         let (columns, rows) = crossterm::terminal::size().unwrap_or((80, 24));
         (usize::from(columns.max(1)), usize::from(rows.max(1)))
@@ -412,8 +423,19 @@ pub fn copy(text: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::text::span;
+    use super::super::text::{span, Span};
     use super::*;
+
+    #[test]
+    fn text_cannot_steer_the_terminal() {
+        let hostile = "a\x1b]52;c;eA==\x07b\x7f\u{9b}2J\rc\td";
+        let row = vec![span(Style::PLAIN.bold(), hostile)];
+        assert_eq!(encoded(&row, Colors::None), "\x1b[0;1ma␛]52;c;eA==␇b␡\u{fffd}2J␍c    d\x1b[0m");
+        let raw = Span { style: Style::PLAIN, text: "a\x1b[2J\nb".into() };
+        assert_eq!(encoded(&vec![raw], Colors::None), "a␛[2J␊b");
+        // measured as it is shown
+        assert_eq!(line_width(&row), 25);
+    }
 
     #[test]
     fn rows_are_written_in_as_few_codes_as_they_need() {

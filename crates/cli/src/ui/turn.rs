@@ -1,6 +1,7 @@
 //! One turn of the model, in a thread of its own.
 
 use super::text::fit;
+use crate::agentcli::{self, AgentCli, Usage};
 use crate::export;
 use crate::snapshots::{Diff, Snapshots};
 use rusthand_runtime::agent::{Agent, Gate, RunError};
@@ -27,6 +28,8 @@ pub struct Job {
     pub dir: PathBuf,
     /// What the model has said of the reply being streamed.
     pub said: Arc<Mutex<String>>,
+    /// The program that answers in the place of a model, with a loop and tools of its own.
+    pub cli: Option<&'static AgentCli>,
 }
 
 pub enum Outcome {
@@ -47,14 +50,20 @@ pub struct Ended {
     pub seconds: f64,
     /// Which files the turn changed.
     pub changes: Option<Diff>,
+    /// What an agent program says the turn used.
+    pub usage: Option<Usage>,
 }
 
 pub fn run(mut agent: Agent, synced: Result<bool, CallError>, mut job: Job) -> Ended {
     let start = Instant::now();
+    let mut usage = None;
     let outcome = match synced {
         Err(e) => Outcome::Failed(format!("error: {e}")),
-        Ok(_) => catch_unwind(AssertUnwindSafe(|| submit(&mut agent, &mut job)))
-            .unwrap_or_else(|_| Outcome::Failed("error: something went wrong in this program; see /export".into())),
+        Ok(_) => catch_unwind(AssertUnwindSafe(|| match job.cli {
+            Some(cli) => delegate(&mut agent, &job, cli, &mut usage),
+            None => submit(&mut agent, &mut job),
+        }))
+        .unwrap_or_else(|_| Outcome::Failed("error: something went wrong in this program; see /export".into())),
     };
     agent.tools_gate = None;
     let changes = match (&outcome, &job.snaps) {
@@ -64,7 +73,7 @@ pub fn run(mut agent: Agent, synced: Result<bool, CallError>, mut job: Job) -> E
         }
         _ => None,
     };
-    Ended { agent, outcome, seconds: start.elapsed().as_secs_f64(), changes }
+    Ended { agent, outcome, seconds: start.elapsed().as_secs_f64(), changes, usage }
 }
 
 fn settled(checkpoint: Option<&Gate>) {
@@ -86,15 +95,42 @@ fn submit(agent: &mut Agent, job: &mut Job) -> Outcome {
     let message = job.context.take().map(|context| context()).unwrap_or_default() + &job.message;
     match agent.submit(&message, &parts, false) {
         Ok((status, summary)) => Outcome::Replied { status, summary },
-        Err(RunError::Stopped(CallError::Cancelled)) => {
+        Err(e) => stopped(agent, job, &e),
+    }
+}
+
+/// Have an agent program answer the message.
+fn delegate(agent: &mut Agent, job: &Job, cli: &AgentCli, usage: &mut Option<Usage>) -> Outcome {
+    let Some(program) = cli.find() else { return Outcome::Failed(cli.missing()) };
+    // its tools run without asking here first: the files are recorded before it starts
+    settled(job.checkpoint.as_ref());
+    match agentcli::run(cli, &program, agent, &job.message) {
+        Ok(ended) => {
+            *usage = Some(ended.usage);
+            if !ended.ok {
+                return Outcome::Failed(ended.summary);
+            }
+            if !ended.shown {
+                let data = json!({"event": "response.output_text.delta", "data": {"delta": ended.summary}});
+                agent.link.observe("stream", data);
+            }
+            Outcome::Replied { status: "replied".into(), summary: ended.summary }
+        }
+        Err(e) => stopped(agent, job, &e),
+    }
+}
+
+fn stopped(agent: &mut Agent, job: &Job, why: &RunError) -> Outcome {
+    match why {
+        RunError::Stopped(CallError::Cancelled) => {
             let said = job.said.lock().unwrap_or_else(|e| e.into_inner()).trim().to_string();
             match interrupted(agent, &said) {
                 Ok(()) => Outcome::Interrupted,
                 Err(e) => Outcome::Failed(format!("error: {e}")),
             }
         }
-        Err(RunError::Busy(e)) => Outcome::Busy(e.to_string()),
-        Err(e) => Outcome::Failed(format!("error: {e}")),
+        RunError::Busy(e) => Outcome::Busy(e.to_string()),
+        e => Outcome::Failed(format!("error: {e}")),
     }
 }
 

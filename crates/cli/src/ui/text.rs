@@ -58,8 +58,29 @@ pub struct Span {
 /// One row of the screen, or of the log.
 pub type Line = Vec<Span>;
 
+/// Every text that is shown becomes a span here, wherever it comes from, so it holds nothing a terminal would act on.
 pub fn span(style: Style, text: impl Into<String>) -> Span {
-    Span { style, text: text.into() }
+    Span { style, text: visible(text.into()) }
+}
+
+/// `text` with its control characters as characters that can be seen: hidden, they could hide what is around them or
+/// steer the terminal. A tab becomes spaces; a line break stays, for whoever lays the text out.
+pub fn visible(text: String) -> String {
+    if !text.chars().any(|c| c.is_control() && c != '\n') {
+        return text;
+    }
+    let mut out = String::with_capacity(text.len() + 8);
+    for c in text.chars() {
+        match c {
+            '\n' => out.push(c),
+            '\t' => out.push_str("    "),
+            '\0'..='\x1f' => out.push(char::from_u32(0x2400 + u32::from(c)).unwrap_or(char::REPLACEMENT_CHARACTER)),
+            '\x7f' => out.push('␡'),
+            '\u{80}'..='\u{9f}' => out.push(char::REPLACEMENT_CHARACTER),
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 pub fn char_width(c: char) -> usize {

@@ -163,6 +163,22 @@ fn binding(session: &Path, reconnect: bool) -> Result<Option<Binding>, McpError>
     Ok(Some(Binding { names: current, removed }))
 }
 
+/// A fork has none of its session's servers, whose client is not its own, but knows their names: none of them may come to
+/// mean a server of the person's own.
+pub fn forget(session: &Path, fork: &Path) -> Result<(), McpError> {
+    let Some(bound) = binding(session, true)? else { return Ok(()) };
+    let wrong = |e: std::io::Error| McpError(e.to_string());
+    let removed: BTreeSet<String> = bound.names.into_iter().chain(bound.removed).collect();
+    let path = fork.join("session.json");
+    let mut info = read_json(&path).map_err(wrong)?.unwrap_or_else(|| json!({}));
+    info["acp_mcp_names"] = json!(removed);
+    write_json(&path, &info).map_err(wrong)?;
+    std::fs::create_dir_all(fork.join(".state")).map_err(wrong)?;
+    write_json(&marker(fork), &json!({"port": null, "secret": null, "names": [], "removed": removed}))
+        .map_err(wrong)?;
+    Ok(())
+}
+
 /// The person's servers and those of the session's client, as specs for [`crate::mcp::open`].
 pub fn servers(settings: &Config, session: &Path) -> Result<Map<String, Value>, McpError> {
     let mut known = crate::mcp::servers(settings);

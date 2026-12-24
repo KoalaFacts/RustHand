@@ -2,7 +2,7 @@
 
 use super::log::Look;
 use super::rich::{Ink, Rich};
-use super::text::{fit, line_width, span, width, Line, Style};
+use super::text::{fit, line_width, span, visible, width, Line, Style};
 use crate::snapshots::FileDiff;
 
 /// Lines of a diff before it says how to narrow it.
@@ -46,6 +46,21 @@ pub fn view(files: &[FileDiff], patch: &str, since: &str, look: &Look) -> Vec<Li
     rows
 }
 
+/// Whether every line of the files' own ends in `\r\n`. Where only some do, that is what may have changed.
+fn ends_in_crlf(patch: &str) -> bool {
+    let (mut in_hunk, mut found) = (false, false);
+    for line in patch.split_terminator('\n') {
+        in_hunk = !line.starts_with("diff --git ") && (in_hunk || line.starts_with("@@"));
+        if in_hunk && line.starts_with(['+', '-', ' ']) {
+            if !line.ends_with('\r') {
+                return false;
+            }
+            found = true;
+        }
+    }
+    found
+}
+
 fn patch_rows(patch: &str, look: &Look) -> Vec<Line> {
     const NOISE: [&str; 8] =
         ["index ", "--- ", "+++ ", "new file mode", "deleted file mode", "old mode", "new mode", "similarity index"];
@@ -54,7 +69,8 @@ fn patch_rows(patch: &str, look: &Look) -> Vec<Line> {
     let mut rows: Vec<Line> = Vec::new();
     let mut shown = 0;
     let mut in_hunk = false;
-    for line in patch.lines() {
+    let crlf = ends_in_crlf(patch);
+    for line in patch.split_terminator('\n') {
         if let Some(names) = line.strip_prefix("diff --git ") {
             in_hunk = false;
             let name = names.split_once(" b/").map_or(names, |(_, name)| name);
@@ -73,7 +89,9 @@ fn patch_rows(patch: &str, look: &Look) -> Vec<Line> {
             rows.push(vec![span(p.dim(), format!("… about {left} more lines · /diff PATH shows one file or folder"))]);
             break;
         }
-        let cut = fit(&super::render::plain_line(line), columns);
+        let line = if crlf { line.strip_suffix('\r').unwrap_or(line) } else { line };
+        // a character that hides others must not hide a change
+        let cut = fit(&visible(line.into()), columns);
         let shaded = |sign: Style, body: Style| {
             // the shading runs to the edge, as one block
             let mut row = vec![span(sign, &cut[..1]), span(body, &cut[1..])];
@@ -115,6 +133,14 @@ mod tests {
         assert_eq!(lines[4..7], ["", "src/x.rs", "@@ -1,2 +1,2 @@"]);
         assert_eq!(lines[7..], [" same", "--- gone", "+    new", "\\ No newline at end of file"]);
         assert!(line_width(&rows[9]) == 40 && rows[9][0].style == Style::fg(DARK.add).on(DARK.add_bg));
+        let odd = "diff --git a/x b/x\n@@ -1,2 +1,4 @@\n+x\r中\n+safe\x1b[8m; rm -rf /\r+safe\n-\u{9b}31m\n+\x07\n";
+        let rows = view(&files, odd, "", &look);
+        let lines: Vec<String> = plain_lines(&rows).lines().map(|l| l.trim_end().to_string()).collect();
+        assert_eq!(lines[lines.len() - 4..], ["+x␍中", "+safe␛[8m; rm -rf /␍+safe", "-\u{fffd}31m", "+␇"]);
+        // line endings are told apart only where they differ
+        let ends = |patch: &str| plain_lines(&view(&files, patch, "", &look)).matches('␍').count();
+        assert_eq!(ends("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\r\n+b\r\n"), 0);
+        assert_eq!(ends("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\r\n+a\n"), 1);
         let long = format!("diff --git a/x b/x\n@@ -0,0 +1,900 @@\n{}", "+x\n".repeat(900));
         let rows = view(&files, &long, "", &look);
         assert!(plain(rows.last().unwrap()).starts_with("… about 501 more lines"));

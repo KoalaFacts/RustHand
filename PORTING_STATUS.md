@@ -48,6 +48,10 @@ Phase 7: web interface, server side
 - `agentcli` (not upstream, D16): Claude Code, Codex and Antigravity as connections, for `-p`, `--json`, `-c` and
   `--resume`; `use`, `doctor`. Tried live on Windows on 2026-12-22 with Claude Code 2.1.354, Codex 0.179.0 and
   Antigravity 1.6.1. The tests use scripts in their place
+- `agentcli` in the interactive session: each message is a run of the program in its own session (`ui/turn`), its tools,
+  denials and use are shown (`ui/render`), Esc ends its process tree, what is typed meanwhile is the next turn, and
+  commands about what the program does by itself say so; tests/cli_session.rs. On 2026-12-25 a turn and a follow-up
+  worked with each of the three through ConPTY; tools, denials and Esc in this mode were only tried with scripts
 
 ## Next (first unticked box in PLAN.md section 5)
 - Phase 7: `server.rs`
@@ -66,11 +70,13 @@ Phase 7: web interface, server side
 - Pushing: the scheduled task's text says never to push, section 8 of PLAN.md says to push and merge pull requests. The run
   of 2026-12-22 14:32 UTC followed the task: its commits are on the local branch `phase-5-line-editor`, which starts at
   `repo-setup` (pull request 1, still open then). The owner decides which of the two is right.
-- The interactive terminal has not run on a real Windows console: everything but the pseudo-terminal test passes under
-  Wine, whose ConPTY shows nothing even for `echo`. To check by the owner: `cargo test --test terminal`, then `rusthand`
-  in Windows Terminal (typing, a paste of several lines, the wheel and a drag, Alt-V with a screenshot, Ctrl-G).
-- On Windows the palette follows the setting and $COLORFGBG only: `crossterm` reads the console there and passes no
-  reports on (`ui/theme.rs` follows a Unix terminal's background as it changes).
+- The interactive terminal passes `cargo test --test terminal` in ConPTY on real Windows (2026-12-25); Wine's shows
+  nothing even for `echo`. Not yet tried by hand in Windows Terminal: a paste of several lines, the wheel and a drag,
+  Alt-V with a screenshot, Ctrl-G.
+- Many tests start Git and bash and wait 20 to 30 seconds at most. On a Windows computer that is busy with other work
+  they can run out of time when several test programs run at once: run those that failed again, a few at a time.
+- On Windows the palette follows the setting and $COLORFGBG only: `crossterm` reads the console there and gives a
+  terminal's answers as typed text, so the terminal is asked nothing (`Screen::answers`; `ui/theme.rs` follows a Unix terminal's background as it changes).
 - Different from upstream on purpose: the welcome is text only (the drawn f is FreeHand's logo); a persistent
   MCP server is reached over 127.0.0.1 with a secret kept in the person's folder, not over a Unix socket, and so
   are an ACP client's servers, which run in the `acp` process itself, not in a worker each; the session does not take up a new context window that a refreshed model list gives it; the list of models is
@@ -79,6 +85,9 @@ Phase 7: web interface, server side
 - `agentcli`: Codex reports what its sandbox blocked only as a failed command, so RustHand cannot call that a denial.
   Codex refuses to work outside a Git repository (`--skip-git-repo-check` is not passed). Antigravity's `ERROR` step
   state and `denied_actions` are not in its documentation and may change.
+- `agentcli` in the interactive session: an image goes by its path, so one from the clipboard is refused; /rewind brings
+  back files only, because the program keeps its own conversation; /context, /fork, /mcp, /skills and /login do not
+  apply; nobody can approve a tool while it runs, so what the program's own settings do not allow is denied.
 
 ## Windows, for real
 The owner's computer has Rust (stable, MSVC) and Git for Windows. With the owner's agreement the run of 2026-12-22 ran
@@ -158,3 +167,4 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: acp_mcp.rs: done (418 tests on Linux; mcp, acp and acp_mcp under Wine too).
 - 2026-12-22: control.rs, second part: done (427 tests on Linux; lib, acp, control and repl under Wine too).
 - 2026-12-24: control.rs, third part: done.
+- 2026-12-25: merged main into phase-5-line-editor's work; agent programs in the interactive session; control characters shown, not sent to the terminal; network and device paths never looked at; a fork keeps the names of a client's MCP servers.

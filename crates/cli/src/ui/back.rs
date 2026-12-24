@@ -119,12 +119,22 @@ impl Repl {
         };
         let picker = Picker {
             at: firsts.len() - 1,
-            subtitle: "Go back to before one of your messages: the conversation, the files, or both".into(),
+            subtitle: match self.cli() {
+                Some(cli) => format!(
+                    "Put the files back to before one of your messages; {} keeps its own conversation",
+                    cli.label
+                ),
+                None => "Go back to before one of your messages: the conversation, the files, or both".into(),
+            },
             ..Picker::new("Rewind", firsts.iter().enumerate().map(row).collect())
         };
         let Some(Pick::Row(pick)) = self.pick(picker) else { return Ok(()) };
         let nth = firsts[..pick].iter().filter(|first| **first == firsts[pick]).count();
-        let cut = cut_point(&self.agent()?.items, record(pick), &shown[pick], nth);
+        // what an agent program was told stays with it: only the files can go back
+        let cut = match self.cli() {
+            Some(_) => None,
+            None => cut_point(&self.agent()?.items, record(pick), &shown[pick], nth),
+        };
         let commit = record(pick).and_then(|record| record["commit"].as_str()).map(String::from);
         let snaps = self.snaps.clone().filter(|snaps| snaps.disabled().is_none());
         let changes = match (&snaps, &commit) {
@@ -143,6 +153,14 @@ impl Repl {
         }
         if !changes.is_empty() {
             options.push(("Restore code", format!("{files}; keep the conversation"), (false, true)));
+        }
+        if let Some(cli) = self.cli().filter(|_| options.is_empty()) {
+            let said = format!(
+                "Nothing to restore: the files have not changed since, and {} keeps its own conversation.",
+                cli.label
+            );
+            self.say(&said, Ink::Dim);
+            return Ok(());
         }
         if options.is_empty() {
             let said =

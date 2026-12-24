@@ -14,6 +14,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
+/// Starting Git takes seconds on a busy Windows computer.
+const LIMIT: Duration = Duration::from_secs(90);
+
 struct Terminal {
     _dir: TempDir,
     home: Home,
@@ -104,7 +107,7 @@ impl Terminal {
             if done(&text) {
                 return text;
             }
-            assert!(start.elapsed() < Duration::from_secs(20), "waiting for {what}:\n{text}\n{:?}", self.written());
+            assert!(start.elapsed() < LIMIT, "waiting for {what}:\n{text}\n{:?}", self.written());
             std::thread::sleep(Duration::from_millis(10));
         }
     }
@@ -130,7 +133,7 @@ impl Terminal {
                 assert!(status.success(), "{status:?}\n{}", self.text());
                 break;
             }
-            assert!(start.elapsed() < Duration::from_secs(20), "still running:\n{}", self.text());
+            assert!(start.elapsed() < LIMIT, "still running:\n{}", self.text());
             std::thread::sleep(Duration::from_millis(10));
         }
         std::thread::sleep(Duration::from_millis(200)); // the rest of what it wrote
@@ -156,8 +159,10 @@ fn a_conversation_on_the_whole_screen_which_is_given_back() {
     assert!(text.contains(" ├─ Hello from the model.") && text.contains(" › hi there"), "{text}");
     t.master.resize(size(60, 20)).unwrap();
     t.screen.lock().unwrap().screen_mut().set_size(20, 60);
-    let text = t.until("the new size", |text| text.contains(&"─".repeat(60)) && !text.contains(&"─".repeat(61)));
-    assert!(text.contains("Hello from the model.") && text.contains("? for shortcuts"), "{text}");
+    t.until("the new size", |text| {
+        let ruled = text.contains(&"─".repeat(60)) && !text.contains(&"─".repeat(61));
+        ruled && text.contains("Hello from the model.") && text.contains("? for shortcuts")
+    });
     // a paste of many lines is one placeholder, whichever way the terminal gives it
     let lines: String = (1..=30).map(|i| format!("line {i}\r")).collect();
     t.send(&if cfg!(windows) { format!("{lines}end") } else { format!("\x1b[200~{lines}end\x1b[201~") });

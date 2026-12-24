@@ -4,12 +4,13 @@ use super::area::{shortcut_rows, SHORTCUTS};
 use super::ask::{ago, Pick, Picker, Row};
 use super::changes;
 use super::render::{paragraph, Thinking};
-use super::repl::{close_matches, host_of, two, Repl};
+use super::repl::{at_api_prices, close_matches, host_of, two, Repl};
 use super::rich::{grid, rich, Ink, Rich};
 use super::text::{fit, span, width, Line, Style};
 use super::theme::{self, THEMES};
 use super::turn::records_in;
 use super::{editor, slash};
+use crate::agentcli::{self, AgentCli};
 use crate::commands::discovery_error;
 use crate::context::short_path;
 use crate::export;
@@ -38,6 +39,10 @@ impl Repl {
     pub(super) fn command(&mut self, typed: &str) -> Result<()> {
         let (name, argument) = typed.split_once(char::is_whitespace).unwrap_or((typed, ""));
         let argument = argument.trim();
+        if let Some(said) = self.cli().and_then(|cli| not_with(cli, name)) {
+            self.say(&said, Ink::Dim);
+            return Ok(());
+        }
         match name {
             "/help" => self.help(),
             "/status" => self.status()?,
@@ -175,6 +180,19 @@ impl Repl {
 
     fn status(&mut self) -> Result<()> {
         let count = |key: &str| self.meta()[key].as_i64().unwrap_or(0);
+        if self.cli().is_some() {
+            let plain = |name: &str, what: String| (rich(Ink::Dim, name), rich(Ink::Plain, what));
+            let rows = vec![
+                plain("Model", self.model()),
+                plain("Account", self.account()),
+                plain("This session", format!("messages {} · tool calls {}", count("turn"), count("tool_calls"))),
+                plain("Tokens", self.tokens()),
+                plain("Its session", py_str(self.meta().get("cli_session").unwrap_or(&json!("not started yet")))),
+                plain("Session", short_path(&self.dir)),
+            ];
+            self.renderer.show(move |look| grid(&rows, 3, look.columns, look.p));
+            return Ok(());
+        }
         let config = self.config();
         let used = count("last_context_tokens");
         let context = match self.cfg()["context_window"].as_i64().filter(|w| *w > 0) {
@@ -220,8 +238,9 @@ impl Repl {
     }
 
     fn usage(&mut self) {
-        let calls = self.meta()["model_calls"].as_i64().unwrap_or(0);
-        let said = format!("This session: {calls} model call{} · {}", if calls == 1 { "" } else { "s" }, self.tokens());
+        let (key, what) = if self.cli().is_some() { ("turn", "message") } else { ("model_calls", "model call") };
+        let calls = self.meta()[key].as_i64().unwrap_or(0);
+        let said = format!("This session: {calls} {what}{} · {}", if calls == 1 { "" } else { "s" }, self.tokens());
         self.say(&said, Ink::Plain);
         if self.meta()["auth"] == "chatgpt" {
             self.say(&format!("Your ChatGPT plan's usage: {USAGE_URL}"), Ink::Dim);
@@ -332,7 +351,34 @@ impl Repl {
         }
     }
 
+    /// The model or the effort of an agent program: it is passed on as it is, and the program says what it does not take.
+    fn pass_on(&mut self, cli: &AgentCli, key: &str, what: &str, named: &str) -> Result<()> {
+        if named.contains(|c: char| c.is_whitespace() || c.is_control()) {
+            self.say(&format!("A {what} is one word."), Ink::Err);
+            return Ok(());
+        }
+        if !named.is_empty() {
+            let value = if named == "default" { Value::Null } else { named.into() };
+            self.set_default(key, value)?;
+        }
+        let now = self.cfg()[key].as_str().map_or_else(|| format!("{}'s own default", cli.label), String::from);
+        let name = if key == "model" { "/model" } else { "/effort" };
+        let said = format!(
+            "{}{}: {now} · {name} NAME passes another to {}, which checks it with your next message; {name} default \
+             leaves it to {}",
+            what[..1].to_uppercase(),
+            &what[1..],
+            cli.label,
+            cli.label
+        );
+        self.say(&said, Ink::Plain);
+        Ok(())
+    }
+
     fn pick_model(&mut self, named: &str) -> Result<()> {
+        if let Some(cli) = self.cli() {
+            return self.pass_on(cli, "model", "model", named);
+        }
         let current = py_str(&self.cfg()["model"]);
         let mut model = named.to_string();
         if named.is_empty() {
@@ -426,6 +472,9 @@ impl Repl {
     }
 
     fn pick_effort(&mut self, named: &str) -> Result<()> {
+        if let Some(cli) = self.cli() {
+            return self.pass_on(cli, "reasoning_effort", "reasoning effort", named);
+        }
         let model = py_str(&self.cfg()["model"]);
         let offered = self.home.model_efforts(&self.config(), &model);
         if offered.is_empty() {
@@ -739,6 +788,26 @@ impl Repl {
     }
 }
 
+/// Why a command does nothing in a session with an agent program, for those that are about what it does by itself.
+fn not_with(cli: &AgentCli, command: &str) -> Option<String> {
+    let label = cli.label;
+    Some(match command {
+        "/context" => format!("{label} keeps its own context: an edit of RustHand's transcript would not reach it."),
+        "/fork" => {
+            format!("Not with {label}: both sessions would go on in the same {label} session. /new starts a fresh one.")
+        }
+        "/login" | "/logout" => format!(
+            "{label} has its own sign-in: run `{}` in a terminal for that. RustHand's own keys: `{COMMAND} login` and \
+             `{COMMAND} logout`.",
+            cli.program
+        ),
+        "/mcp" | "/skills" => {
+            format!("{label} uses the MCP servers and skills set up in {label} itself, not RustHand's.")
+        }
+        _ => return None,
+    })
+}
+
 /// `on`, `off`, or the other way round.
 fn toggled(argument: &str, now: bool) -> bool {
     match argument {
@@ -750,6 +819,9 @@ fn toggled(argument: &str, now: bool) -> bool {
 
 /// What signs this session's requests, in a few words.
 pub(crate) fn account(home: &Home, config: &Config, meta: &Value) -> String {
+    if let Some(cli) = agentcli::of(config) {
+        return format!("{}'s own sign-in", cli.label);
+    }
     let provider = provider_of(config);
     let base = text(config, "api_base").unwrap_or_default().trim_end_matches('/').to_string();
     let own = address(provider).unwrap_or_default().0.trim_end_matches('/');
@@ -867,7 +939,7 @@ fn code_blocks(reply: &str) -> Vec<(String, String)> {
 fn session_row(info: &Info, folders: bool) -> Row {
     let title = if info.title.is_empty() { "(no title)" } else { &info.title };
     let cost = info.meta["cost_usd"].as_f64().filter(|cost| *cost >= 0.01 && info.meta["cost_known"] != false);
-    let about = if info.meta["auth"] == "chatgpt" { "≈" } else { "" };
+    let about = if at_api_prices(&info.meta) { "≈" } else { "" };
     let cost = cost.map(|cost| format!(" · {about}${cost:.2}")).unwrap_or_default();
     let calls = format!("{} call{}", info.turns, if info.turns == 1 { "" } else { "s" });
     let detail = format!("{} · {calls}{cost}", ago(info.updated));

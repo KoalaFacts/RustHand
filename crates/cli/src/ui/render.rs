@@ -9,13 +9,15 @@ use super::meter;
 use super::palette::Palette;
 use super::phrases::{past_tense, summary};
 use super::rich::{beside, gutter, paint, paint_row, rich, wrap_lines, Ink, Rich};
-use super::text::{duration, fit, line_width, span, width, Line, Style};
+use super::text::{duration, fit, line_width, span, visible, width, Line, Style};
+use crate::agentcli::shown;
 use crate::export;
 use crate::headless::short_count;
 use regex::Regex;
 use rusthand_runtime::pyjson::dumps_unicode;
 use rusthand_runtime::util::{now, py_str, truthy};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
@@ -100,6 +102,89 @@ struct Run {
     so_far: String,
 }
 
+/// A tool of an agent program. Several can be at work at once.
+struct Tool {
+    id: String,
+    /// `$ command`, or the tool and what it works on.
+    shown: String,
+    state: State,
+    output: String,
+}
+
+enum State {
+    Open,
+    Done,
+    Failed(String),
+    /// The program did not let its model do it: what is said of that.
+    Denied(String),
+    Stopped,
+}
+
+/// Rows of a run of tools that went well.
+const TOOLS_SHOWN: usize = 6;
+
+/// A line for each tool; one that failed or was not allowed stays in sight with the reason. Ctrl-O: all of them, with
+/// what they gave.
+fn tool_rows(tools: &[Tool], look: &Look) -> Vec<Line> {
+    let recent = tools.len().saturating_sub(TOOLS_SHOWN);
+    let told = |(i, tool): &(usize, &Tool)| look.expanded || *i >= recent || !matches!(tool.state, State::Done);
+    let shown: Vec<&Tool> = tools.iter().enumerate().filter(told).map(|(_, tool)| tool).collect();
+    let mut rows = Vec::new();
+    let left = tools.len() - shown.len();
+    if left > 0 {
+        let more = format!("… {left} earlier tool call{} (ctrl+o)", if left == 1 { "" } else { "s" });
+        rows.push(row_with(BRANCH, rich(Ink::Dim, more), &Rich::new(), look));
+    }
+    for tool in shown {
+        let lead = if rows.is_empty() { BRANCH } else { " │  " };
+        let meta = match &tool.state {
+            State::Open => rich(Ink::Accent, "running"),
+            State::Done => Rich::new(),
+            State::Failed(why) => rich(Ink::Err, why),
+            State::Denied(_) => rich(Ink::Warn, "not allowed"),
+            State::Stopped => rich(Ink::Dim, "stopped"),
+        };
+        let mut lines = tool.shown.trim().lines();
+        let first = visible(lines.next().unwrap_or_default().into());
+        let more = lines.clone().count();
+        let note = if more > 0 && !look.expanded {
+            format!(" +{more} line{}", if more == 1 { "" } else { "s" })
+        } else {
+            String::new()
+        };
+        let beside = if meta.is_empty() { 0 } else { size(&meta) + 2 };
+        let room = edge(look).saturating_sub(width(lead) + beside + width(&note)).max(12);
+        let parts = match first.strip_prefix("$ ") {
+            Some(command) => {
+                vec![
+                    (Ink::Shell, "$ ".into()),
+                    (Ink::Plain, fit(command, room.saturating_sub(2).max(10))),
+                    (Ink::Dim, note),
+                ]
+            }
+            None => vec![(Ink::Plain, fit(&first, room)), (Ink::Dim, note)],
+        };
+        rows.push(row_with(lead, parts, &meta, look));
+        if let State::Denied(why) = &tool.state {
+            let lead = rich(Ink::Rule, INDENT);
+            rows.extend(gutter(&lead, &lead, &rich(Ink::Warn, why), look.columns, look.p));
+        }
+        if look.expanded {
+            const MOST: usize = 500;
+            rows.extend(lines.map(|line| output_row(" │  ", &format!("  {line}"), Ink::Plain, look)));
+            let output: Vec<&str> = tool.output.trim_end_matches('\n').lines().collect();
+            rows.extend(output.iter().take(MOST).map(|line| output_row(INDENT, line, Ink::Dim, look)));
+            if output.len() > MOST {
+                rows.push(output_row(INDENT, &format!("… +{} lines", output.len() - MOST), Ink::Dim, look));
+            }
+        } else if let State::Failed(_) = &tool.state {
+            let tail = tail_lines(&tool.output, FAILED_LINES, " (ctrl+o)");
+            rows.extend(tail.iter().map(|line| output_row(INDENT, line, Ink::Dim, look)));
+        }
+    }
+    rows
+}
+
 /// One thing that was printed.
 pub struct Block(Content);
 
@@ -121,6 +206,7 @@ enum Content {
         labels: Vec<String>,
     },
     Run(Run),
+    Tools(Vec<Tool>),
     Call {
         name: String,
         args: Value,
@@ -160,6 +246,7 @@ impl Print for Block {
             Content::Message { text, labels } => message_rows(text, labels, look),
             Content::Run(run) if look.expanded => run.whole(look),
             Content::Run(run) => run.summed_up(look),
+            Content::Tools(tools) => tool_rows(tools, look),
             Content::Call { name, args, meta } => vec![call_row(BRANCH, name, args, meta, look)],
             Content::Viewed { what, meta } => {
                 let parts = vec![(Ink::Accent, "◉ ".into()), (Ink::Plain, what.clone())];
@@ -225,7 +312,8 @@ fn call_parts(name: &str, args: &Value, room: usize) -> Rich {
         notes += &format!(" · timeout {}", duration(limit));
     }
     let room = room.saturating_sub(2 + width(&notes)).max(12);
-    let first = plain_line(command.lines().next().unwrap_or_default());
+    // whole: what runs must not be able to hide a part of itself
+    let first = visible(command.lines().next().unwrap_or_default().into());
     vec![(Ink::Shell, "$ ".into()), (Ink::Plain, fit(&first, room)), (Ink::Dim, notes)]
 }
 
@@ -369,6 +457,8 @@ pub struct Turn<'a> {
     pub seconds: f64,
     pub stopping: bool,
     pub queued: &'a [String],
+    /// They wait for the next turn, not for a step of this one.
+    pub later: bool,
     pub columns: usize,
 }
 
@@ -397,6 +487,11 @@ pub struct Renderer {
     title_end: usize,
     run: Option<usize>,
     running: Option<Running>,
+    /// The tools of an agent program that follow one another, and where each of this turn's is.
+    tools: Option<usize>,
+    placed: HashMap<String, usize>,
+    /// How many are at work.
+    open: usize,
     phase: Phase,
     since: f64,
     /// Something of this model call has come back.
@@ -425,6 +520,9 @@ impl Renderer {
             title_end: 0,
             run: None,
             running: None,
+            tools: None,
+            placed: HashMap::new(),
+            open: 0,
             phase: Phase::Thinking,
             since: 0.0,
             heard: false,
@@ -447,8 +545,8 @@ impl Renderer {
     /// The row between two things. Something said `aside` (a command typed while the model works, a notice) leaves a
     /// running command's line to finish where it is.
     fn gap(&mut self, aside: bool) {
-        if !(aside && self.running.is_some()) {
-            self.run = None;
+        if !(aside && (self.running.is_some() || self.open > 0)) {
+            (self.run, self.tools) = (None, None);
         }
         self.in_reply = false;
         if self.printed {
@@ -538,6 +636,14 @@ impl Renderer {
                 self.retry(&json!({"reason": data["message"], "detail": data["detail"], "wait_s": 0}), true);
             }
             "stream" => self.stream(data["event"].as_str().unwrap_or_default(), &data["data"]),
+            "tool_start" if data["shown"].is_string() => {
+                self.settle(true);
+                self.close_line();
+                self.cli_tool(data);
+            }
+            "tool_end" if data["id"].is_string() => self.cli_tool_end(data),
+            "denied" => self.cli_denied(data),
+            "cli_notice" => self.notice(data["message"].as_str().unwrap_or_default(), Ink::Dim),
             "tool_start" => {
                 self.settle(true);
                 self.close_line();
@@ -664,6 +770,7 @@ impl Renderer {
         self.gap(false);
         self.print(Content::Message { text: text.into(), labels: labels.to_vec() });
         self.in_turn = true;
+        self.placed.clear(); // a program may use its tools' names again
     }
 
     /// A slash command as it was typed: a word to this program, not to the model, so it starts no turn.
@@ -722,14 +829,15 @@ impl Renderer {
     /// End the thread with its closing branch: the turn's receipt, or what went wrong.
     pub fn close_turn(&mut self, text: Rich) {
         self.close_line();
+        self.stop_tools();
         self.gap(false);
         self.text(rich(Ink::Rule, CLOSE), rich(Ink::Plain, "    "), text);
         (self.in_turn, self.running) = (false, None);
     }
 
-    /// The turn is done: how long it took.
-    pub fn worked(&mut self, seconds: Option<f64>) {
-        let took = seconds.map_or("Done".into(), |s| format!("Worked for {}", duration(s)));
+    /// The turn is done: how long it took, and what it `used` when that is known.
+    pub fn worked(&mut self, seconds: Option<f64>, used: &str) {
+        let took = seconds.map_or("Done".into(), |s| format!("Worked for {}", duration(s))) + used;
         self.close_turn(vec![(Ink::Ok, "✓ ".into()), (Ink::Dim, took)]);
     }
 
@@ -799,6 +907,83 @@ impl Renderer {
         }
     }
 
+    // ---- the tools of an agent program ---------------------------------------------------------------------------------- //
+    fn cli_tool(&mut self, data: &Value) {
+        (self.phase, self.since, self.heard) = (Phase::Tool, now(), true);
+        let at = match self.tools {
+            Some(at) => at,
+            None => {
+                self.gap(false);
+                let at = self.print(Content::Tools(Vec::new()));
+                self.tools = Some(at);
+                at
+            }
+        };
+        let text = |key: &str| data[key].as_str().unwrap_or_default().to_string();
+        let tool = Tool { id: text("id"), shown: text("shown"), state: State::Open, output: String::new() };
+        self.placed.insert(tool.id.clone(), at);
+        self.open += 1;
+        self.change_tools(at, |tools| tools.push(tool));
+    }
+
+    fn change_tools(&mut self, at: usize, change: impl FnOnce(&mut Vec<Tool>)) {
+        self.log.change(at, |block| {
+            if let Content::Tools(tools) = &mut block.0 {
+                change(tools);
+            }
+        });
+    }
+
+    /// The tool with this ID, wherever it was printed. Returns whether there is one.
+    fn change_tool(&mut self, id: &str, change: impl FnOnce(&mut Tool)) -> bool {
+        let Some(at) = self.placed.get(id).copied() else { return false };
+        self.change_tools(at, |tools| {
+            if let Some(tool) = tools.iter_mut().rfind(|tool| tool.id == id) {
+                change(tool);
+            }
+        });
+        true
+    }
+
+    fn cli_tool_end(&mut self, data: &Value) {
+        (self.phase, self.since, self.heard) = (Phase::Thinking, now(), true);
+        self.open = self.open.saturating_sub(1);
+        let failed =
+            data["failed"].as_str().map(|why| match why.strip_prefix("[exit ").and_then(|w| w.split_once(']')) {
+                Some((code, _)) => format!("exit {code}"),
+                None => "failed".into(),
+            });
+        self.change_tool(data["id"].as_str().unwrap_or_default(), |tool| {
+            tool.output = data["result"].as_str().unwrap_or_default().into();
+            if !matches!(tool.state, State::Denied(_)) {
+                tool.state = failed.map_or(State::Done, State::Failed);
+            }
+        });
+    }
+
+    fn cli_denied(&mut self, data: &Value) {
+        let text = |key: &str| data[key].as_str().unwrap_or_default().to_string();
+        let why = text("message");
+        if text("id").is_empty() || !self.change_tool(&text("id"), |tool| tool.state = State::Denied(why)) {
+            self.notice(&format!("✗ not allowed: {}", text("shown")), Ink::Warn);
+        }
+    }
+
+    /// Those that never gave a result.
+    fn stop_tools(&mut self) {
+        self.open = 0;
+        let mut places: Vec<usize> = self.placed.drain().map(|(_, at)| at).collect();
+        places.sort_unstable();
+        places.dedup();
+        for at in places {
+            self.change_tools(at, |tools| {
+                for tool in tools.iter_mut().filter(|tool| matches!(tool.state, State::Open)) {
+                    tool.state = State::Stopped;
+                }
+            });
+        }
+    }
+
     fn context_edit(&mut self, data: &Value) {
         self.close_line();
         self.gap(false);
@@ -843,7 +1028,7 @@ impl Renderer {
         let (mut started, mut last): (Option<f64>, Option<f64>) = (None, None);
         let close = |r: &mut Renderer, started: Option<f64>, last: Option<f64>| {
             if r.in_turn {
-                r.worked(started.zip(last).map(|(from, to)| to - from).filter(|took| *took >= 0.0));
+                r.worked(started.zip(last).map(|(from, to)| to - from).filter(|took| *took >= 0.0), "");
             }
         };
         for entry in &entries[hidden..] {
@@ -925,6 +1110,16 @@ impl Renderer {
                 self.tool_end("bash", &entry["args"], &result);
             }
             "apply_patch" | "view_image" => self.failed_call(kind, &entry["args"], entry),
+            _ if entry["args"].is_object() => {
+                // a tool of an agent program
+                let id = format!("{}", self.placed.len());
+                let output = export::bash_output(entry);
+                let failed = entry["result"]["exit_code"].as_i64().is_some_and(|code| code != 0).then_some("failed");
+                self.event("tool_start", &json!({"id": id, "shown": shown(kind, &entry["args"])}));
+                if !entry["result"].is_null() {
+                    self.event("tool_end", &json!({"id": id, "result": output, "failed": failed}));
+                }
+            }
             _ => {}
         }
     }
@@ -946,7 +1141,7 @@ impl Renderer {
     /// What the model is doing right now. A call tried again counts down to its next attempt and says why; a call nothing
     /// has come back for says it waits for the server: no model thinks without a byte.
     pub fn doing(&self) -> String {
-        if self.running.is_some() {
+        if self.running.is_some() || self.open > 0 {
             return "Running".into();
         }
         if let Some((why, at)) = &self.retrying {
@@ -994,7 +1189,7 @@ impl Renderer {
         let mut rows = vec![line];
         if let Some(running) = &self.running {
             let clock = format!(" · {}", duration(now - self.since));
-            let first = plain_line(running.command.trim().lines().next().unwrap_or_default());
+            let first = visible(running.command.trim().lines().next().unwrap_or_default().into());
             let room = columns.saturating_sub(8 + width(&clock)).max(12);
             rows.push(vec![
                 span(p.rule(), " │  "),
@@ -1009,7 +1204,7 @@ impl Renderer {
         }
         for (n, text) in turn.queued.iter().enumerate() {
             let first = plain_line(text.lines().next().unwrap_or_default());
-            let mut note = " · at the next step".to_string();
+            let mut note = if turn.later { " · after this turn" } else { " · at the next step" }.to_string();
             if n + 1 == turn.queued.len() && width(&first) + width(&note) + 26 <= columns {
                 note += " · ↑ takes it back";
             }
@@ -1094,7 +1289,7 @@ mod tests {
         r.event("stream", &json!({"event": "response.output_item.done", "data": {}}));
         bash(&mut r, "ls", "x\n[exit 0, 0.1s]");
         bash(&mut r, "make", "y\n[exit 0, 0.1s]");
-        r.worked(Some(75.0));
+        r.worked(Some(75.0), "");
         let lines: Vec<String> = shown(&r).lines().map(|line| line.trim_end().to_string()).collect();
         assert_eq!(
             lines,
@@ -1203,7 +1398,7 @@ mod tests {
         r.say("/model runs once the model is done", Ink::Dim);
         let ended = json!({"name": "bash", "args": {"command": "sleep 15"}, "result": "step1\n[exit 0, 15.2s]"});
         r.event("tool_end", &ended);
-        r.worked(Some(25.0));
+        r.worked(Some(25.0), "");
         let text = shown(&r);
         assert!(!text.contains("Running") && text.matches("Ran 1 shell command").count() == 1, "{text}");
     }
@@ -1287,7 +1482,8 @@ mod tests {
         let lines: String = (1..=6).map(|i| format!("line{i}\n")).collect();
         std::fs::write(&output, format!("$ pytest -q\necho done\n{lines}")).unwrap();
         let mut r = renderer(60);
-        let turn = |queued: &'static [String]| Turn { seconds: 75.0, stopping: false, queued, columns: 60 };
+        let turn =
+            |queued: &'static [String]| Turn { seconds: 75.0, stopping: false, queued, later: false, columns: 60 };
         let args = json!({"command": "pytest -q\necho done"});
         r.event("tool_start", &json!({"name": "bash", "args": args, "output": output}));
         r.since -= 8.0;

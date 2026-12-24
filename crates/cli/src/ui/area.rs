@@ -116,6 +116,8 @@ pub struct Area {
     pub busy: bool,
     /// Messages wait for the model's next step.
     pub queued: bool,
+    /// ... or for the next turn: this one cannot be told anything more.
+    pub later: bool,
     /// The log is scrolled back.
     pub scrolled: bool,
     /// Which match of a search is shown, and how many there are.
@@ -269,6 +271,7 @@ impl Area {
             attached: Attachments::default(),
             busy: false,
             queued: false,
+            later: false,
             scrolled: false,
             found: (0, 0),
             slam: None,
@@ -767,6 +770,7 @@ impl Area {
         }
         if text.is_empty() {
             let hint = match self.busy {
+                true if self.later => "Write to the model; it reads this once it is done",
                 true => "Write to the model; it reads this before its next step",
                 false => "Ask anything · / commands · @ files",
             };
