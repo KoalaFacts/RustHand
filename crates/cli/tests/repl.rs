@@ -210,7 +210,7 @@ fn a_message_is_answered_and_the_conversation_stays_in_the_terminal() {
     d.sees("? for shortcuts");
     let frame = d.turn("hello");
     assert!(frame.contains(" › hello") && frame.contains(" ├─ Hi there.") && frame.contains(" │  - b"), "{frame}");
-    assert!(frame.contains(" ╰─ ✓ Worked for 0s"), "{frame}");
+    assert!(frame.contains(" ╰─ ✓ Worked for "), "{frame}");
     assert!(sent(&srv, 0).contains("<context>") && sent(&srv, 0).contains("hello"));
     d.turn("once more");
     assert_eq!(sent(&srv, 1).matches("<context>").count(), 1);

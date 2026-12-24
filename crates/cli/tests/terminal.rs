@@ -156,8 +156,11 @@ fn a_conversation_on_the_whole_screen_which_is_given_back() {
     assert!(text.contains(" ├─ Hello from the model.") && text.contains(" › hi there"), "{text}");
     t.master.resize(size(60, 20)).unwrap();
     t.screen.lock().unwrap().screen_mut().set_size(20, 60);
-    let text = t.until("the new size", |text| text.contains(&"─".repeat(60)) && !text.contains(&"─".repeat(61)));
-    assert!(text.contains("Hello from the model.") && text.contains("? for shortcuts"), "{text}");
+    // the reader cuts its screen at once: the footer is there again when the program has drawn for the new size
+    t.until("the new size", |text| {
+        let fits = text.contains(&"─".repeat(60)) && !text.contains(&"─".repeat(61));
+        fits && text.contains("Hello from the model.") && text.contains("? for shortcuts")
+    });
     // a paste of many lines is one placeholder, whichever way the terminal gives it
     let lines: String = (1..=30).map(|i| format!("line {i}\r")).collect();
     t.send(&if cfg!(windows) { format!("{lines}end") } else { format!("\x1b[200~{lines}end\x1b[201~") });
