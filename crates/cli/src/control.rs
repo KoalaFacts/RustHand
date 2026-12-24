@@ -8,13 +8,13 @@
 pub mod files;
 mod settings;
 mod state;
-mod watch;
+pub(crate) mod watch;
 
 use crate::agentcli;
 use crate::export::{self, bash_output, compaction_note, edit_note, journal, stored_images, timeline, viewed_note};
 use crate::hooks;
 use crate::inputs::{run_shell, Output};
-use crate::settings::{Config, Home};
+use crate::settings::{text, Config, Home};
 use crate::snapshots::{Diff, Snapshots};
 use crate::suggestions::Suggestions;
 use crate::titles;
@@ -34,6 +34,7 @@ use std::fmt;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
@@ -218,6 +219,40 @@ struct Flow {
     notice: Value,
     /// The last turn, when it ended well: a next question can be suggested.
     suggestion_turn: Option<String>,
+}
+
+impl Flow {
+    fn after(&self, seq: u64) -> Option<Vec<Value>> {
+        let first = self.recent.front().and_then(|event| event["seq"].as_u64()).unwrap_or(self.seq + 1);
+        if seq > self.seq || seq + 1 < first {
+            return None;
+        }
+        Some(self.recent.iter().filter(|event| event["seq"].as_u64() > Some(seq)).cloned().collect())
+    }
+}
+
+/// The events of a session as they happen, for as long as this is kept.
+pub struct Following {
+    /// What was missed; `None` when it is not all known any more, or nothing was asked for.
+    pub missed: Option<Vec<Value>>,
+    /// The number of the last event before the ones to come.
+    pub seq: u64,
+    events: Receiver<Value>,
+    listener: Weak<dyn Fn(&Value) + Send + Sync>,
+    of: Arc<Events>,
+}
+
+impl Following {
+    /// The next event; "disconnected" once the session is closed.
+    pub fn next(&self, wait: Duration) -> Result<Value, RecvTimeoutError> {
+        self.events.recv_timeout(wait)
+    }
+}
+
+impl Drop for Following {
+    fn drop(&mut self) {
+        locked(&self.of.listeners).retain(|listener| !Weak::ptr_eq(&Arc::downgrade(listener), &self.listener));
+    }
 }
 
 /// What listeners get, and what has to be known to tell them.
@@ -556,6 +591,48 @@ impl Controller {
         locked(&self.events.listeners).push(listener);
     }
 
+    /// Tell every listener of something this file knows nothing of: a new title, say.
+    pub(crate) fn tell(&self, event: &Value) {
+        self.events.emit(event);
+    }
+
+    /// Someone listens.
+    pub fn watched(&self) -> bool {
+        !locked(&self.events.listeners).is_empty()
+    }
+
+    /// The events from here on, one after another; with `after`, first those since that number ([`Self::events_after`]).
+    pub fn follow(&self, after: Option<u64>) -> Following {
+        let (sender, events) = channel();
+        // held while the listener is added: an event is either in what came before, or told
+        let flow = locked(&self.events.flow);
+        let seq = flow.seq;
+        let listener: Listener = Arc::new(move |event| {
+            if event["seq"].as_u64() > Some(seq) {
+                let _ = sender.send(event.clone());
+            }
+        });
+        let own = Arc::downgrade(&listener);
+        self.listen(listener);
+        let missed = after.and_then(|after| flow.after(after));
+        Following { missed, seq, events, listener: own, of: self.events.clone() }
+    }
+
+    /// The session's folder.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    pub fn cwd(&self) -> &Path {
+        &self.cwd
+    }
+
+    /// Where its commands run.
+    pub fn workdir(&self) -> PathBuf {
+        let state = locked(&self.state);
+        text(&state.cfg, "workdir").filter(|dir| !dir.is_empty()).map_or(self.cwd.clone(), PathBuf::from)
+    }
+
     /// Nobody is told anything any more.
     pub fn close(&self) {
         self.events.closed.store(true, Ordering::Release);
@@ -570,12 +647,7 @@ impl Controller {
 
     /// The events after number `seq`; `None` when they are not all kept any more, and the history is to be read again.
     pub fn events_after(&self, seq: u64) -> Option<Vec<Value>> {
-        let flow = locked(&self.events.flow);
-        let first = flow.recent.front().and_then(|event| event["seq"].as_u64()).unwrap_or(flow.seq + 1);
-        if seq > flow.seq || seq + 1 < first {
-            return None;
-        }
-        Some(flow.recent.iter().filter(|event| event["seq"].as_u64() > Some(seq)).cloned().collect())
+        locked(&self.events.flow).after(seq)
     }
 
     /// No message has been sent in this session.

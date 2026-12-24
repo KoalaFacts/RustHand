@@ -12,7 +12,7 @@ use std::time::Duration;
 const EVERY: Duration = Duration::from_millis(500);
 
 /// Whether a process has the session's lock. It is let go at once here.
-pub(super) fn is_locked(session: &Path) -> bool {
+pub(crate) fn is_locked(session: &Path) -> bool {
     matches!(FileLock::take(&session.join(".state").join("session.lock")), Ok(None))
 }
 

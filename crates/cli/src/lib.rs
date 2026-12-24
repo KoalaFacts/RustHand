@@ -34,3 +34,4 @@ pub mod terminal;
 pub mod titles;
 pub mod ui;
 pub mod usercommands;
+pub mod web;
