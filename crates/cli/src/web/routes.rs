@@ -2,12 +2,14 @@
 
 use super::http::{quote, same_secret, Exchange, NoBody, PLAIN};
 use super::hub::{scope_session, Hub};
+use super::listing::Wanted;
+use crate::connections::Refusal;
 use crate::control::files::{Rewound, What};
 use crate::control::{history, ControlError, Controller, Mode, Picture, Sent, IMAGES_MAX};
 use crate::export;
 use crate::modelicons;
 use crate::session::{info, set_title};
-use crate::settings::SettingsError;
+use crate::settings::{Config, SettingsError};
 use crate::snapshots::{Change, Diff, FileDiff};
 use crate::usercommands::Kind;
 use base64::Engine;
@@ -62,6 +64,12 @@ impl From<ControlError> for Refused {
 impl From<SettingsError> for Refused {
     fn from(why: SettingsError) -> Refused {
         Refused::by_control(why.0)
+    }
+}
+
+impl From<Refusal> for Refused {
+    fn from(why: Refusal) -> Refused {
+        Refused::new(why.status, why.message)
     }
 }
 
@@ -174,6 +182,7 @@ fn none() -> Refused {
 fn get(hub: &Hub, parts: &[&str], exchange: &Exchange) -> Answered {
     let request = &exchange.request;
     let asked = |name: &str| request.asked(name);
+    let place = || hub.location(&json!({"cwd": asked("cwd"), "no_project": asked("no_project")}));
     let found = match parts {
         ["api", "ticket"] => {
             let scope = asked("scope").filter(|scope| scope_session(scope).is_some());
@@ -184,10 +193,42 @@ fn get(hub: &Hub, parts: &[&str], exchange: &Exchange) -> Answered {
         ["api", "ping"] => {
             json!({"version": env!("CARGO_PKG_VERSION"), "busy": hub.busy(), "pid": std::process::id()})
         }
+        ["api", "state"] => {
+            let mut wanted = Wanted::default();
+            if let Some(projects) = asked("projects").and_then(|n| n.parse().ok()) {
+                wanted.projects = projects;
+            }
+            wanted.every = asked("all").unwrap_or_default().lines().map(String::from).collect();
+            wanted.every_loose = asked("all_no_project") == Some("1");
+            hub.overview(place()?.as_deref(), &wanted)?
+        }
+        ["api", "archived"] => {
+            let project = if asked("no_project") == Some("1") { None } else { Some(asked("path").unwrap_or_default()) };
+            json!({"hits": hub.archived(project)})
+        }
+        ["api", "search"] => {
+            let words = clip(asked("q").unwrap_or_default(), 200);
+            json!({"hits": hub.search(words), "projects": hub.found_projects(words, place()?.as_deref())})
+        }
+        ["api", "settings"] => hub.panel(place()?.as_deref())?,
+        ["api", "mcp", name, "tools"] => hub.mcp_tools(name)?,
+        ["api", "files"] => {
+            let files = place()?.map(|folder| hub.files(&folder, asked("q").unwrap_or_default()));
+            json!({"files": files.unwrap_or_default()})
+        }
+        ["api", "models"] => {
+            // before there is a session: what one started here could use, or one with another connection
+            let folder = place()?.unwrap_or_else(|| hub.cwd.clone());
+            let config = match asked("connection") {
+                Some(id) => hub.home.picker_config(id, &folder)?,
+                None => hub.home.new_config(&folder, true, &Config::new()).map_err(|why| Refused::new(409, why))?,
+            };
+            hub.models(&config)?
+        }
+        ["api", "sessions", id, "models"] => hub.models(&hub.controller(id)?.config())?,
         ["api", "commands"] => {
             let ctl = asked("session").map(|id| hub.controller(id)).transpose()?;
-            let query = json!({"cwd": asked("cwd"), "no_project": asked("no_project")});
-            let commands = hub.commands(hub.location(&query)?.as_deref(), ctl.as_deref());
+            let commands = hub.commands(place()?.as_deref(), ctl.as_deref());
             let shown = commands.iter().map(|command| {
                 let kind = match command.kind {
                     Kind::Builtin(_) => "builtin",
@@ -317,6 +358,9 @@ fn framed(event: &Value) -> String {
 }
 
 fn post(hub: &Hub, parts: &[&str], data: &Value) -> Result<Value, Refused> {
+    let said = |key: &str| data[key].as_str().unwrap_or_default();
+    // what changes the settings is answered with all of them, as they are now
+    let panel = |done: Result<(), Refused>| done.and_then(|()| hub.panel(hub.location(data)?.as_deref()));
     match parts {
         ["api", "model-icons"] => {
             let names: Vec<String> =
@@ -328,6 +372,13 @@ fn post(hub: &Hub, parts: &[&str], data: &Value) -> Result<Value, Refused> {
             hub.home.set_trust(&hub.folder(&data["cwd"])?, data["trusted"] == true)?;
             Ok(json!({"ok": true}))
         }
+        ["api", "settings"] => panel(hub.set(said("key"), &data["value"])),
+        ["api", "login"] if said("service") == "chatgpt" => Ok(json!({"signin": hub.sign_in()})),
+        ["api", "login"] => panel(hub.save_key(said("service"), said("key"), data["default"] == true)),
+        ["api", "provider"] => panel(hub.use_service(said("service"))),
+        ["api", "logout"] => panel(hub.sign_out(said("service"))),
+        ["api", "mcp"] => panel(hub.change_mcp(data)),
+        ["api", "projects"] => Ok(json!({"path": hub.list_project(&data["path"], !truthy(&data["remove"]))?})),
         ["api", "sessions"] => Ok(json!({"id": hub.create(data)?.id()})),
         ["api", "sessions", id, "delete"] => {
             hub.remove(id)?;

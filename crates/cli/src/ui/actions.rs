@@ -806,7 +806,7 @@ pub(crate) fn efforts_text(offered: &[String]) -> String {
 }
 
 /// The models a session with this configuration can switch to, or what to do about it.
-fn fetch_models(home: &Home, config: &Config) -> std::result::Result<Vec<String>, String> {
+pub(crate) fn fetch_models(home: &Home, config: &Config) -> std::result::Result<Vec<String>, String> {
     const LIMIT: Duration = Duration::from_secs(15);
     let provider = provider_of(config);
     let store = home.store();

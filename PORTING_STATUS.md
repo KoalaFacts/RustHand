@@ -45,14 +45,25 @@ Phase 7: web interface, server side
 - `control`: messages that wait, settings, stopping, `!command`; `control/files`: undo, rewind (with a preview), branch; `control/state`: what an
   interface shows, the context view; `control/watch`: a turn of another process followed, the next question; events are numbered and the last 500
   come again; tests/control.rs
+- `web/` (server.py), two of three parts: `http` (a small HTTP/1.1 server), `hub` (token, tickets, open sessions), `routes`
+  (who may ask; every address), `listing` (projects, search, files, models), `panel` (settings, credentials, sign-in, MCP
+  servers); tests/web.rs asks over real connections. Nothing starts it yet: `rusthand web` comes with the third part
 - `agentcli` (not upstream, D16): Claude Code, Codex and Antigravity as connections, for `-p`, `--json`, `-c` and
   `--resume`; `use`, `doctor`. Tried live on Windows on 2026-12-22 with Claude Code 2.1.354, Codex 0.179.0 and
   Antigravity 1.6.1. The tests use scripts in their place
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 7: `server.rs`
+- Phase 7: `server.rs`, third part
 
 ## Open issues
+- Pull request for `phase-5-line-editor` (pushed) could not be opened on 2026-12-24: the account active in `gh` there has
+  only read access to the repository. `phase-7-server` is stacked on it. Nothing of either has been through CI, so macOS
+  has not been checked at all. The next run opens the pull requests once `gh` can.
+- The native Windows tests time out when the computer is busy (each `git` start took 0.3 to 1.5 s): `acp`, `cli` and
+  `control` passed in one run and failed in another, on waits of 30 s. Judge them on a quiet computer or in CI.
+- Different from upstream on purpose, in the web server: a waiting message's images are kept in memory and named in the
+  state, so there is no `queued-images` address; the page gives an MCP server's command as a list of words, not as a line
+  to be split; Copilot is not among the credentials before Phase 10.
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
   checked in the run's cloud container instead (next section). Tests under Wine are close to Windows, not the same: the
   owner can run `cargo test` natively.
@@ -99,8 +110,11 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 4. For Phase 8: the same Ubuntu release has `libstd-rust-1.97-dev-wasm32`.
 
 ## Conventions
-- Pushing is done from the owner's Windows side, where `gh` is signed in (`gh auth switch` is never needed: the active
-  account administers KoalaFacts). The Linux VM has no credentials.
+- Pushing is done from the owner's Windows side, where `git` and `gh` are signed in. A run does not switch accounts.
+  The Linux VM has no credentials.
+- In the VM a program left in the background ends with the call that started it, and `$HOME` may have 1 GB free. Building
+  works in calls of under 180 s with `CARGO_TARGET_DIR=/tmp/<folder> CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+  CARGO_PROFILE_TEST_DEBUG=0` after `rust-env.sh`. A call that is cut off during a commit leaves `.git/index.lock`.
 - The VM's disk is small (10 GB, `$HOME/target` fills it): a linker that dies with a bus error means it is full. Remove
   `$HOME/target/debug/incremental` and build with `CARGO_INCREMENTAL=0`.
 - Hold lock files with `util::FileLock` only. A plain `File` lock outlives its drop while another thread is starting a
@@ -154,4 +168,6 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: acp.rs: done, with the first half of control.rs (box split in PLAN.md). 
 - 2026-12-22: acp_mcp.rs: done (418 tests on Linux; mcp, acp and acp_mcp under Wine too).
 - 2026-12-22: control.rs, second part: done (427 tests on Linux; lib, acp, control and repl under Wine too).
-- 2026-12-24: control.rs, third part: done.
+- 2026-12-24: control.rs, third part: done. `main` (agent programs, D16) merged in; the terminal and ACP say that they
+  cannot run those.
+- 2026-12-24: server.rs, first and second part: done (464 tests on Linux; clippy for Windows in the cloud container).

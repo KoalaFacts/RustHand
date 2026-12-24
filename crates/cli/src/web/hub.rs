@@ -1,6 +1,7 @@
 //! What one server holds: its token, the folder it was started in, and the sessions it has open.
 
 use super::http::{same_secret, secret};
+use super::panel::SharedSignIn;
 use super::routes::Refused;
 use crate::context::{project_key, resolve};
 use crate::control::watch::is_locked;
@@ -40,6 +41,7 @@ pub struct Hub {
     controllers: Mutex<HashMap<String, Arc<Controller>>>,
     /// The last request: a server in the background ends once it is idle.
     active: Mutex<Instant>,
+    pub(super) sign_in: SharedSignIn,
 }
 
 fn locked<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -66,6 +68,7 @@ impl Hub {
             tickets: Mutex::default(),
             controllers: Mutex::default(),
             active: Mutex::new(Instant::now()),
+            sign_in: SharedSignIn::default(),
         }
     }
 
@@ -95,8 +98,13 @@ impl Hub {
         *locked(&self.active) = Instant::now();
     }
 
-    fn open(&self) -> Vec<Arc<Controller>> {
+    pub(super) fn open(&self) -> Vec<Arc<Controller>> {
         locked(&self.controllers).values().cloned().collect()
+    }
+
+    /// A session that is open already.
+    pub(super) fn opened(&self, id: &str) -> Option<Arc<Controller>> {
+        locked(&self.controllers).get(id).cloned()
     }
 
     pub fn busy(&self) -> bool {
@@ -187,6 +195,9 @@ impl Hub {
             worktree,
         };
         let dir = self.home.create(new)?;
+        if let Some(project) = &cwd {
+            self.show_project(project)?;
+        }
         self.controller(&dir.file_name().unwrap_or_default().to_string_lossy())
     }
 

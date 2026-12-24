@@ -92,7 +92,8 @@ crates/cli/                rusthand: everything outside the runtime
       connections.rs, usercommands.rs, suggestions.rs, modelmetadata.rs, modelicons.rs
   src/ui/                  repl.rs, tui.rs, style.rs, inputs.rs, theme.rs
   src/mcp.rs, acp.rs, acp_mcp.rs
-  src/web/                 server.rs, control.rs, workbench.rs, daemon.rs, terminals.rs
+  src/web/                 http.rs, hub.rs, routes.rs, listing.rs, panel.rs (server.py), workbench.rs, daemon.rs,
+                           terminals.rs; control.rs and control/ are beside it
   assets/                  prompt.md, model-metadata.json, model-icons.json
 crates/ui/                 rusthand-ui: Leptos app (chat, timeline, panels, workbench, terminal, file icons, i18n)
   index.html, style/       CSS carried over from upstream web/
@@ -160,7 +161,12 @@ about 3 hours.
 - [x] `acp_mcp.rs` bridge
 
 ### Phase 7: web interface, server side
-- [ ] `server.rs`: local HTTP server, auth token, static assets, event stream
+- [x] `server.rs`, first part (`web/`): the HTTP server, the token, tickets and other checks of who may ask, the event
+      stream, everything done in a session
+- [x] `server.rs`, second part: projects with their sessions, search, files for a mention, models, settings, credentials,
+      sign-in, MCP servers
+- [ ] `server.rs`, third part: the files a reply names (look, preview, download, open in an app), the page's own files,
+      `rusthand web`
 - [x] `control.rs`, second part: queueing and steering, settings, undo, rewind, branch, `!command` (its history and turns
       came with `acp.rs`)
 - [x] `control.rs`, third part: the state an interface shows, event numbers and replay, next-question suggestions, the

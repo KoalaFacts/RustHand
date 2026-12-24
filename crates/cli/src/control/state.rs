@@ -61,7 +61,7 @@ pub(super) fn doing(event: &Value, was: &Value) -> Value {
 
 /// The service a session's requests go to, in a few words: whose plan or key is being used. `kind` is the credential
 /// its last call was signed with, when it has made one.
-fn service_text(config: &Config, kind: &str, plan: bool) -> String {
+pub(crate) fn service_text(config: &Config, kind: &str, plan: bool) -> String {
     let provider = provider_of(config);
     let plain = |base: &str| base.trim_end_matches('/').to_string();
     let base = plain(text(config, "api_base").unwrap_or_default());
@@ -82,7 +82,7 @@ fn service_text(config: &Config, kind: &str, plan: bool) -> String {
 }
 
 /// An opaque identity of what a list of models belongs to: it changes with the connection and shows nothing of it.
-fn models_scope(config: &Config) -> String {
+pub(crate) fn models_scope(config: &Config) -> String {
     let of = |key: &str| text(config, key).unwrap_or_default().to_string();
     let key = match config.get("gateway").filter(|gateway| truthy(gateway)) {
         Some(gateway) => {

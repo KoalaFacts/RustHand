@@ -411,3 +411,165 @@ fn a_server_ends_with_its_streams() {
     while events.events.recv_timeout(LONG).is_ok() {}
     assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
 }
+
+/// Send a message and wait for the turn to end.
+fn turn(page: &Page, id: &str, text: &str) {
+    let mut events = page.events(id, "");
+    page.act(id, "message", json!({ "text": text }));
+    events.until("idle");
+}
+
+fn listed(page: &Page, query: &str) -> Vec<(String, Vec<String>)> {
+    let state = page.get(&format!("/api/state{query}")).json();
+    let names = |rows: &Value| rows.as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap().into()).collect();
+    let projects = state["projects"].as_array().unwrap().iter();
+    projects.map(|p| (p["path"].as_str().unwrap().into(), names(&p["sessions"]))).collect()
+}
+
+#[test]
+fn projects_are_listed_with_their_sessions_and_one_is_added_and_taken_off() {
+    let page = Page::new((0..4).map(|_| vec![say("yes")].into()).collect());
+    let [other, bare] = ["other", "bare"].map(|name| page.work.join(name));
+    let path = |folder: &PathBuf| folder.to_string_lossy().into_owned();
+    for folder in [&other, &bare] {
+        std::fs::create_dir(folder).unwrap();
+        page.server.hub.home.set_trust(folder, true).unwrap();
+    }
+    let (here, there, bare) = (path(&page.work), path(&other), path(&bare));
+    let start = |cwd: &str| {
+        let made = page.post("/api/sessions", json!({ "cwd": cwd })).json();
+        made["id"].as_str().unwrap().to_string()
+    };
+    let first = start(&here);
+    assert_eq!(listed(&page, ""), [(here.clone(), vec![])]); // not before the first message
+    turn(&page, &first, "hello");
+    let second = start(&there);
+    turn(&page, &second, "hello there");
+    let both = [(there.clone(), vec![second.clone()]), (here.clone(), vec![first.clone()])];
+    assert_eq!(listed(&page, ""), both); // the one written to last first
+    turn(&page, &first, "again");
+    assert_eq!(listed(&page, "")[0].0, here);
+    let state = page.get("/api/state").json();
+    assert_eq!((&state["model"], &state["ready"], &state["trust"]), (&json!("offline"), &json!(true), &json!(true)));
+    assert_eq!(
+        (&state["projects"][0]["sessions"][0]["title"], &state["service"]),
+        (&json!("hello"), &json!("127.0.0.1"))
+    );
+
+    assert_eq!(page.post("/api/projects", json!({ "path": bare })).json(), json!({ "path": bare }));
+    assert_eq!(listed(&page, "").last().unwrap(), &(bare.clone(), vec![])); // nothing in it yet: after the others
+    assert_eq!(page.post("/api/projects", json!({"path": "nowhere"})).status, 400);
+    assert_eq!(page.post("/api/projects", json!({"path": there, "remove": true})).status, 200);
+    assert_eq!(listed(&page, "").iter().map(|(path, _)| path.as_str()).collect::<Vec<_>>(), [&*here, &*bare]);
+    assert_eq!(page.get(&format!("/api/sessions/{second}")).status, 200); // off the list, but there
+    assert!(listed(&page, "?cwd=other").iter().any(|(path, _)| *path == there)); // looked at, it is shown
+    start(&there); // worked in again, it is back
+    assert!(listed(&page, "").iter().any(|(path, _)| *path == there));
+
+    page.act(&second, "flag", json!({"name": "archived", "on": true}));
+    assert!(listed(&page, "").contains(&(there.clone(), vec![])));
+    let path = there.replace('\\', "%5C").replace(' ', "%20");
+    assert_eq!(page.get(&format!("/api/archived?path={path}")).json()["hits"][0]["id"], json!(second));
+    page.act(&first, "flag", json!({"name": "pinned", "on": true}));
+    assert_eq!(page.get("/api/state").json()["pinned"][0]["id"], json!(first));
+}
+
+#[test]
+fn folders_of_one_name_are_told_apart_and_sessions_without_a_project_are_listed_alone() {
+    let page = Page::new(vec![vec![say("yes")].into()]);
+    for folder in ["work/proj", "play/proj"] {
+        std::fs::create_dir_all(page.work.join(folder)).unwrap();
+        assert_eq!(page.post("/api/projects", json!({ "path": folder })).status, 200);
+    }
+    let loose = page.post("/api/sessions", json!({"no_project": true})).json()["id"].as_str().unwrap().to_string();
+    turn(&page, &loose, "hi");
+    let state = page.get("/api/state").json();
+    let names: Vec<&Value> = state["projects"].as_array().unwrap().iter().map(|p| &p["name"]).collect();
+    assert_eq!(names, ["work", "play/proj", "work/proj"]); // the folder looked at, then the last one added
+    assert_eq!((&state["no_project"]["count"], &state["no_project"]["sessions"][0]["id"]), (&json!(1), &json!(loose)));
+    assert_eq!(page.get("/api/state?no_project=1").json()["cwd"], Value::Null);
+}
+
+#[test]
+fn the_search_finds_what_was_said_and_files_are_found_for_a_mention() {
+    let page = Page::new(vec![vec![say("The parser lives in src/zebra_parse.py.")].into()]);
+    std::fs::create_dir(page.work.join("src")).unwrap();
+    std::fs::write(page.work.join("src").join("zebra_parse.py"), "").unwrap();
+    let id = page.session();
+    turn(&page, &id, "where is the parser?");
+    let search = |words: &str| page.get(&format!("/api/search?q={words}")).json();
+    let hits = search("ZEBRA_parse")["hits"].clone();
+    assert_eq!((&hits[0]["id"], &hits[0]["line"]), (&json!(id), &json!("The parser lives in src/zebra_parse.py.")));
+    assert_eq!(search("where+is")["hits"][0]["line"], ""); // in its name
+    assert_eq!((&search("nowhere")["hits"], &search("+")["hits"]), (&json!([]), &json!([])));
+    assert_eq!(search("work")["projects"][0]["name"], "work");
+    assert_eq!(page.get("/api/files?q=zebra").json(), json!({"files": ["src/zebra_parse.py"]}));
+    assert_eq!(page.get("/api/files?no_project=1").json(), json!({"files": []}));
+}
+
+/// The row of a credential.
+fn credential(shown: &Value, id: &str) -> Value {
+    let rows = shown["credentials"].as_array().unwrap();
+    rows.iter().find(|row| row["id"] == id).unwrap_or_else(|| panic!("no {id}")).clone()
+}
+
+#[test]
+fn settings_are_changed_from_the_page_and_a_saved_key_is_never_sent_back() {
+    // a service whose variable no computer has set
+    if std::env::var_os("ZHIPU_API_KEY").is_some() {
+        return eprintln!("skipped: the key is in the environment");
+    }
+    let page = Page::new(vec![]);
+    let set = |key: &str, value: Value| page.post("/api/settings", json!({"key": key, "value": value}));
+    assert_eq!(set("web_theme", json!("light")).json()["values"]["web_theme"], "light");
+    assert_eq!(page.get("/api/state").json()["theme"], "light");
+    assert_eq!(set("web_theme", Value::Null).json()["values"]["web_theme"], Value::Null);
+    assert!(!page.server.hub.home.load_settings().contains_key("web_theme"));
+    for (key, value) in [("api_base", json!("http://elsewhere.example")), ("model", json!("x")), ("notify", json!(1))] {
+        assert_eq!(set(key, value).status, 400, "{key}");
+    }
+    assert_eq!(page.get("/api/settings").json()["current"], Value::Null); // an address of the person's own
+
+    let login = |data: Value| page.post("/api/login", data);
+    let secret = "a-key-typed-into-the-page";
+    let shown = login(json!({"service": "zhipu", "key": format!("  {secret} "), "default": true}));
+    assert!(shown.status == 200 && !shown.text().contains(secret), "{}", shown.text());
+    let shown = shown.json();
+    assert_eq!((&credential(&shown, "zhipu")["source"], &shown["current"]), (&json!("saved"), &json!("zhipu")));
+    assert_eq!(shown["model"], "glm-5.3");
+    assert!(!page.get("/api/settings").text().contains(secret));
+    let store = page.server.hub.home.store();
+    assert_eq!(store.api_keys()["ZHIPU_API_KEY"], secret);
+    assert_eq!(page.post("/api/provider", json!({"service": "openai"})).json()["current"], "openai");
+    assert_eq!(page.post("/api/provider", json!({"service": "azure"})).status, 400); // it has to be asked for a place
+    assert_eq!(page.post("/api/provider", json!({"service": "nowhere"})).status, 400);
+    assert_eq!(login(json!({"service": "zhipu", "key": " "})).status, 400);
+    assert_eq!(login(json!({"service": "vertex", "key": "x"})).status, 400);
+    let gone = page.post("/api/logout", json!({"service": "zhipu"})).json();
+    assert_eq!(credential(&gone, "zhipu")["present"], false);
+    assert_eq!(page.post("/api/logout", json!({"service": "elsewhere"})).status, 400);
+}
+
+#[test]
+fn mcp_servers_are_added_and_removed_from_the_page() {
+    let page = Page::new(vec![]);
+    let change = |data: Value| page.post("/api/mcp", data);
+    assert_eq!(change(json!({"name": "bad name", "argv": ["x"]})).status, 400);
+    for nothing in
+        [json!({"name": "files"}), json!({"name": "files", "argv": ["x", 1]}), json!({"name": "a", "url": "x"})]
+    {
+        assert_eq!(change(nothing).status, 400);
+    }
+    let command = json!({"name": "files", "argv": ["no-such-program", "-v"], "pairs": {"TOKEN": "${MY_SECRET}"}});
+    let shown = change(command).json();
+    assert_eq!(shown["mcp"], json!([{"name": "files", "target": "no-such-program -v", "kind": "command"}]));
+    let saved = page.server.hub.home.load_settings()["mcp_servers"]["files"].clone();
+    assert_eq!(saved, json!({"command": "no-such-program", "args": ["-v"], "env": {"TOKEN": "${MY_SECRET}"}}));
+    let failed = page.get("/api/mcp/files/tools");
+    assert!(failed.status == 502 && failed.text().contains("files: "), "{}", failed.text());
+    assert_eq!(page.get("/api/mcp/nothing/tools").status, 404);
+    let shown = change(json!({"name": "docs", "url": "https://mcp.example/mcp"})).json();
+    assert_eq!((&shown["mcp"][1]["name"], &shown["mcp"][1]["kind"]), (&json!("docs"), &json!("url")));
+    let left = change(json!({"name": "files", "remove": true})).json();
+    assert_eq!(left["mcp"], json!([{"name": "docs", "target": "https://mcp.example/mcp", "kind": "url"}]));
+}

@@ -7,7 +7,7 @@
 
 pub mod files;
 mod settings;
-mod state;
+pub(crate) mod state;
 pub(crate) mod watch;
 
 use crate::agentcli;
@@ -662,6 +662,12 @@ impl Controller {
 
     pub fn busy(&self) -> bool {
         locked(&self.state).agent.is_none()
+    }
+
+    /// A turn runs, here or in another process.
+    pub fn working(&self) -> bool {
+        let state = locked(&self.state);
+        state.agent.is_none() || state.elsewhere
     }
 
     /// Whether another process runs a turn of this session now: it holds the session's lock, which is let go at once
