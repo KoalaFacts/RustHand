@@ -271,7 +271,7 @@ impl Repl {
     /// Run the session until the person leaves it. Returns the exit code.
     pub fn run(&mut self, start: Start) -> Result<i32> {
         self.screen.mouse(self.mouse);
-        let auto = theme::named(&self.theme_setting).is_none();
+        let auto = theme::named(&self.theme_setting).is_none() && self.screen.answers();
         let ask = self.follow.set(auto);
         self.screen.say(&ask);
         if auto {
@@ -597,6 +597,7 @@ impl Repl {
     }
 
     pub(super) fn follow_terminal(&mut self, on: bool) {
+        let on = on && self.screen.answers();
         let said = self.follow.set(on);
         self.screen.say(&said);
         if on {

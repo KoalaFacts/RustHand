@@ -23,6 +23,12 @@ pub trait Screen {
     /// Say something to the terminal that is not shown.
     fn say(&mut self, sequence: &str);
 
+    /// Whether the terminal's answer to a question can be told from what the person types. Not on Windows: the console
+    /// passes it on as typed letters.
+    fn answers(&self) -> bool {
+        true
+    }
+
     fn mouse(&mut self, on: bool);
 
     /// Let another program have the terminal while `work` runs.
@@ -255,6 +261,10 @@ impl Screen for Tty {
 
     fn say(&mut self, sequence: &str) {
         put(sequence);
+    }
+
+    fn answers(&self) -> bool {
+        cfg!(unix)
     }
 
     fn mouse(&mut self, on: bool) {
