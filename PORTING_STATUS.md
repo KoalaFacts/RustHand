@@ -60,7 +60,8 @@ Phase 7: web interface, server side
   only read access to the repository. `phase-7-server` is stacked on it. Nothing of either has been through CI, so macOS
   has not been checked at all. The next run opens the pull requests once `gh` can.
 - The native Windows tests time out when the computer is busy (each `git` start took 0.3 to 1.5 s): `acp`, `cli` and
-  `control` passed in one run and failed in another, on waits of 30 s. Judge them on a quiet computer or in CI.
+  `control` passed in one run and failed in another, on waits of 30 s. Judge them on a quiet computer or in CI, or run
+  them with `-- --test-threads=4`. In the last run everything had passed at least once.
 - Different from upstream on purpose, in the web server: a waiting message's images are kept in memory and named in the
   state, so there is no `queued-images` address; the page gives an MCP server's command as a list of words, not as a line
   to be split; Copilot is not among the credentials before Phase 10.
@@ -74,9 +75,10 @@ Phase 7: web interface, server side
 - D8: `reedline` draws its own prompt and keeps its editor private, so it cannot run an input with a menu, a footer and a
   stage around it, nor treat a placeholder as one letter. `ui/buffer.rs` uses its `LineBuffer` (text, cursor, letters as
   people see them); keys, words, undo and vi are our own. Keys come from `crossterm`. The table is unchanged.
-- The interactive terminal has not run on a real Windows console: everything but the pseudo-terminal test passes under
-  Wine, whose ConPTY shows nothing even for `echo`. To check by the owner: `cargo test --test terminal`, then `rusthand`
-  in Windows Terminal (typing, a paste of several lines, the wheel and a drag, Alt-V with a screenshot, Ctrl-G).
+- The interactive terminal passes its pseudo-terminal test on real Windows since 2026-12-24 (a ConPTY; Wine's shows
+  nothing). That run found that the console's answer to a question about its colours was typed into the input: nothing is
+  asked there now (`Screen::answers`). Still to be tried by a person: `rusthand` in Windows Terminal, with a paste of
+  several lines, the wheel and a drag, Alt-V with a screenshot, Ctrl-G.
 - On Windows the palette follows the setting and $COLORFGBG only: `crossterm` reads the console there and passes no
   reports on (`ui/theme.rs` follows a Unix terminal's background as it changes).
 - Different from upstream on purpose: the welcome is text only (the drawn f is FreeHand's logo); a persistent
@@ -170,4 +172,5 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: control.rs, second part: done (427 tests on Linux; lib, acp, control and repl under Wine too).
 - 2026-12-24: control.rs, third part: done. `main` (agent programs, D16) merged in; the terminal and ACP say that they
   cannot run those.
-- 2026-12-24: server.rs, first and second part: done (464 tests on Linux; clippy for Windows in the cloud container).
+- 2026-12-24: server.rs, first and second part: done (464 tests on Linux; the tests on real Windows; clippy for Windows in
+  the cloud container).
