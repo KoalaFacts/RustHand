@@ -1,14 +1,17 @@
 //! The command line: options, subcommands, and what runs without one.
 
+use crate::acp;
 use crate::agentcli::{self, CLIS};
 use crate::check;
 use crate::commands;
 use crate::headless::{self, Print};
 use crate::manage;
+use crate::mcpcommands;
 use crate::modelmetadata::LEVELS;
 use crate::services::SERVICES;
 use crate::settings::{Config, Home};
 use crate::stats;
+use crate::ui::{self, Interactive};
 use clap::builder::PossibleValuesParser;
 use clap::{Args, Parser, Subcommand};
 use rusthand_runtime::auth::DEFAULT_PORT;
@@ -90,6 +93,10 @@ enum Command {
     Skills,
     /// Trust this folder: its AGENTS.md and project skills are loaded in new sessions
     Trust(Trust),
+    /// MCP servers: list, add, remove; `tools` and `call` reach one from a command
+    Mcp(Mcp),
+    /// ACP v1 agent over standard input and output, for editors and other clients
+    Acp,
     /// Offline check of the environment and of what is private (no API calls)
     Doctor,
 }
@@ -241,6 +248,69 @@ pub struct Trust {
     pub no: bool,
 }
 
+#[derive(Debug, Args)]
+pub struct Mcp {
+    #[command(subcommand)]
+    pub action: Option<McpAction>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum McpAction {
+    /// The servers in config.json
+    List,
+    /// Add a server: `add NAME -- COMMAND [ARGS...]` or `add NAME --url URL`
+    Add {
+        #[arg(value_name = "NAME")]
+        server: String,
+        /// A server reached over HTTP
+        #[arg(long)]
+        url: Option<String>,
+        /// A header for --url; ${VAR} is taken from the environment at each call
+        #[arg(long, value_name = "NAME=VALUE")]
+        header: Vec<String>,
+        /// A variable for the server's process; ${VAR} is taken from the environment at each call
+        #[arg(long, value_name = "NAME=VALUE")]
+        env: Vec<String>,
+        /// Keep the server's process running in the background across calls (it ends after 5 minutes without one)
+        #[arg(long)]
+        persistent: bool,
+        /// After `--`: the command that starts the server
+        #[arg(last = true, value_name = "COMMAND")]
+        argv: Vec<String>,
+    },
+    /// Remove a server
+    Remove {
+        #[arg(value_name = "NAME")]
+        server: String,
+    },
+    /// A server's tools; with a tool's name, its description and input schema
+    Tools {
+        #[arg(value_name = "NAME")]
+        server: String,
+        tool: Option<String>,
+        /// Every tool with its schema, as JSON
+        #[arg(long)]
+        json: bool,
+        /// Seconds to wait for the server
+        #[arg(long, default_value_t = 120.0)]
+        timeout: f64,
+    },
+    /// Call a tool: `call NAME TOOL '{"key": "value"}'` (`-` reads the JSON from standard input)
+    Call {
+        #[arg(value_name = "NAME")]
+        server: String,
+        tool: String,
+        #[arg(default_value = "{}", allow_hyphen_values = true)]
+        arguments: String,
+        /// Seconds to wait for the server
+        #[arg(long, default_value_t = 120.0)]
+        timeout: f64,
+    },
+    /// The process that keeps a server running
+    #[command(name = "_daemon", hide = true)]
+    Daemon { server: String },
+}
+
 /// Run the command line; returns the exit code.
 pub fn main() -> i32 {
     let cli = Cli::parse(); // --help, --version and mistakes end here
@@ -270,10 +340,10 @@ fn run(cli: Cli, home: &Home) -> commands::Outcome {
         Some(Command::Check(args)) => return check::run(home, &args),
         Some(Command::Skills) => return commands::skills(home),
         Some(Command::Trust(args)) => return commands::trust(home, !args.no),
+        Some(Command::Mcp(args)) => return mcpcommands::run(home, args.action),
         Some(Command::Doctor) => return commands::doctor(home),
-        None => {}
+        Some(Command::Acp) | None => {}
     }
-    let cwd = std::env::current_dir()?;
     let mut overrides = Config::new();
     for (key, value) in [
         ("model", &cli.model),
@@ -286,6 +356,10 @@ fn run(cli: Cli, home: &Home) -> commands::Outcome {
             overrides.insert(key.into(), value.into());
         }
     }
+    if matches!(cli.command, Some(Command::Acp)) {
+        return acp::run(home, overrides);
+    }
+    let cwd = std::env::current_dir()?;
     if cli.provider.as_deref() == Some("openai-chat") && (cli.api_base.is_none() || cli.model.is_none()) {
         eprintln!(
             "--provider openai-chat needs --api-base and --model (for example --api-base \
@@ -315,11 +389,8 @@ fn run(cli: Cli, home: &Home) -> commands::Outcome {
         }
     }
     let Some(task) = &cli.task else {
-        eprintln!(
-            "The interactive interface is not there yet (PLAN.md, Phase 5). Run one task with `rusthand -p \"TASK\"`, \
-             and go on in the same session with `rusthand -c -p \"MESSAGE\"`."
-        );
-        return Ok(2);
+        let (cont, resume) = (cli.cont, cli.resume.as_deref());
+        return ui::run(home, &cwd, Interactive { overrides, cont, resume, first: cli.first.clone() });
     };
     if let Some(first) = &cli.first {
         eprintln!("Give the task once: after -p, or as '{first}' without -p.");

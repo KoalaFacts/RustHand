@@ -206,6 +206,11 @@ impl Snapshots {
         self.state().overwritten.clone()
     }
 
+    /// What was overwritten has been offered back.
+    pub fn forget_overwritten(&self) {
+        self.state().overwritten = None;
+    }
+
     /// One git at a time in the repository, across threads and processes: the terminal and the browser may work in the
     /// same folder at once.
     fn lock(&self) -> Result<FileLock> {
@@ -384,7 +389,12 @@ impl Snapshots {
         let args = ["diff", "--name-status", "--no-renames", "-z", from, to];
         let out = self.git(&[&args, spec].concat())?;
         let parts: Vec<&str> = out.split('\0').filter(|p| !p.is_empty()).collect();
-        Ok(parts.chunks_exact(2).map(|pair| (pair[0].chars().next().unwrap_or('M'), pair[1].to_string())).collect())
+        Ok(parts
+            .as_chunks()
+            .0
+            .iter()
+            .map(|[status, path]| (status.chars().next().unwrap_or('M'), path.to_string()))
+            .collect())
     }
 
     /// What changed between `commit` and `to` (the files now when `None`): each file with its status and line counts,

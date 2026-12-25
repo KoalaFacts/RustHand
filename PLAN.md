@@ -62,7 +62,7 @@ Python and no hand-written JavaScript: the agent, the CLI, the web interface and
 | D13 | The `bash` tool on Windows | The tool keeps its name and its exact description. On Windows it runs Git for Windows' `bash.exe` (found on PATH, then under Program Files); `rusthand doctor` says which bash is used and how to install one | The model must see the same tool everywhere; Git Bash is what Windows developers already have |
 | D14 | Process control | Unix: process groups and signals via `rustix`. Windows: Job Objects and `CTRL_BREAK` via `windows-sys`. One `proc` module hides the difference | Cancelling a command must kill its whole tree on every platform |
 | D15 | Paths and files | `std::path` everywhere, never string joins with `/`; data directory from `dirs` (`%USERPROFILE%\.rusthand` on Windows); atomic writes that work on Windows (write then `ReplaceFileW` semantics via `std::fs::rename`) | Windows path and file-locking rules differ from Unix |
-| D16 | Agent programs as connections (not upstream; owner, 2026-12-22) | `claude-code`, `codex` and `antigravity` are values of `provider`. RustHand runs the unmodified program (`agentcli/`), which keeps its own sign-in, prompt, tools and permissions; its credentials are never read and no flag that skips approvals or the sandbox is passed | Each runs its own agent loop, so it is not a `Provider`; the session, journal and exports are RustHand's |
+| D16 | Agent programs as connections (not upstream; owner, 2026-12-22) | `claude-code`, `codex` and `antigravity` are values of `provider`. RustHand runs the unmodified program (`agentcli/`), which keeps its own sign-in, prompt, tools and permissions; its credentials are never read and no flag that skips approvals or the sandbox is passed | Each runs its own agent loop, so it is not a `Provider`; the session, journal and exports are RustHand's. `-p` and the interactive session both use it; a message typed while the program works is the next turn, since it cannot be steered |
 
 ## 4. Workspace layout
 
@@ -146,22 +146,25 @@ about 3 hours.
 
 ### Phase 5: interactive terminal UI
 - [x] `inputs.rs`: `@file` and command completion, history, images named in a message or on the clipboard, `!command`
-- [ ] Line editor: keys, paste, attached images, the completion menu (`tui.InputArea`, `ui.py`)
-- [ ] Renderer: the context bar and its animation (`meter.py`), Markdown, diffs, tool output folding, themes (`style.py`, `terminal_theme.py`)
-- [ ] REPL loop: steering, queueing, interrupt, resume (`ui.py`; split as needed)
-- [ ] Full-screen mode (`tui.py`), tested with a pseudo-terminal driver (port of `pty_driver.py`; ConPTY on Windows
+- [x] Line editor: keys, paste, attached images, the completion menu (`tui.InputArea`, `ui.py`)
+- [x] Renderer: the context bar and its animation (`meter.py`), Markdown, diffs, tool output folding, themes (`style.py`, `terminal_theme.py`)
+- [x] REPL loop: steering, queueing, interrupt, resume (`ui.py`; split as needed)
+- [x] Full-screen mode (`tui.py`), tested with a pseudo-terminal driver (port of `pty_driver.py`; ConPTY on Windows
       via `portable-pty`)
 
 **Milestone M2: `rusthand` is usable day to day in a terminal.**
 
 ### Phase 6: MCP and ACP
-- [ ] `mcp.rs`: stdio and HTTP/SSE transports, `mcp list/add/remove/tools/call`, daemon
-- [ ] `acp.rs`: ACP v1 agent over stdio
-- [ ] `acp_mcp.rs` bridge
+- [x] `mcp.rs`: stdio and HTTP/SSE transports, `mcp list/add/remove/tools/call`, daemon
+- [x] `acp.rs`: ACP v1 agent over stdio
+- [x] `acp_mcp.rs` bridge
 
 ### Phase 7: web interface, server side
 - [ ] `server.rs`: local HTTP server, auth token, static assets, event stream
-- [ ] `control.rs`: session control plane used by the browser
+- [x] `control.rs`, second part: queueing and steering, settings, undo, rewind, branch, `!command` (its history and turns
+      came with `acp.rs`)
+- [x] `control.rs`, third part: the state an interface shows, event numbers and replay, next-question suggestions, the
+      context view, following a turn of another process
 - [ ] `workbench.rs`, `terminals.rs`, `html_preview.rs`, `daemon.rs`
 - [ ] API contract document: every route and event the upstream JavaScript uses, with Rust types shared by server and UI
 
@@ -198,6 +201,8 @@ about 3 hours.
 
 ### Checked on a real Windows machine
 - [x] `tool_bash` on Windows: the whole test suite with Git for Windows (2026-12-22, 215 tests)
+- [x] The interactive terminal in ConPTY (`--test terminal`), and a turn and a follow-up with each agent program
+      (2026-12-25)
 
 ## 6. Testing strategy
 

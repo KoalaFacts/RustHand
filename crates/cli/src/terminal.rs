@@ -29,7 +29,7 @@ pub fn read_secret(prompt: &str) -> io::Result<String> {
     let _ = ctrlc::set_handler(move || {
         show();
         println!();
-        std::process::exit(130);
+        rusthand_runtime::proc::exit(130);
     });
     ask(prompt);
     *HIDDEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(echo::off()?);

@@ -10,9 +10,11 @@ mod events;
 mod run;
 
 pub use events::Usage;
+pub(crate) use run::shown;
 pub use run::{run, Ended};
 
 use crate::settings::{provider_of, text, Config};
+use rusthand_runtime::brand::COMMAND;
 use rusthand_runtime::shell::find_program;
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -84,6 +86,15 @@ struct Turn<'a> {
 impl AgentCli {
     pub fn find(&self) -> Option<PathBuf> {
         find_program(self.program)
+    }
+
+    /// Why an editor (ACP) or another program cannot hold a session with it: only the terminal and `-p` run these so far.
+    pub fn only_in_terminal(&self) -> String {
+        format!(
+            "{} works in a terminal only so far: `{COMMAND}`, or `{COMMAND} -p \"TASK\"`. For a session here, choose \
+             another connection: `{COMMAND} use` lists them.",
+            self.label
+        )
     }
 
     pub fn missing(&self) -> String {

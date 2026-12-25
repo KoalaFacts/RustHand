@@ -82,7 +82,7 @@ fn login_chatgpt(home: &Home, args: &Login) -> Outcome {
 
 /// On a machine reached over SSH, or in a container, the browser that signs in is on another computer, and the sign-in
 /// ends at 127.0.0.1 on this one, which that browser cannot reach. What to do about it, or `None` here.
-fn remote_sign_in(port: u16) -> Option<String> {
+pub fn remote_sign_in(port: u16) -> Option<String> {
     let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
     if set("SSH_CONNECTION") || set("SSH_TTY") {
         return Some(format!(

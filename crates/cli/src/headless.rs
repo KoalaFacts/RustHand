@@ -149,7 +149,7 @@ fn stop_on_interrupt(control: Control) {
     let again = Mutex::new(false);
     let _ = ctrlc::set_handler(move || {
         if std::mem::replace(&mut *again.lock().unwrap_or_else(|e| e.into_inner()), true) {
-            std::process::exit(130);
+            rusthand_runtime::proc::exit(130);
         }
         control.cancel();
     });

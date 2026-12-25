@@ -167,6 +167,11 @@ impl History {
         History { file: file.into(), cwd: cwd.to_string_lossy().into_owned() }
     }
 
+    /// The folder messages are sent from, from now on.
+    pub fn set_folder(&mut self, cwd: &Path) {
+        self.cwd = cwd.to_string_lossy().into_owned();
+    }
+
     /// Every message, newest first: this folder's, then the rest.
     pub fn load(&self) -> Vec<String> {
         let raw = std::fs::read(&self.file).unwrap_or_default();
@@ -233,11 +238,29 @@ fn windows_absolute(raw: &str) -> bool {
     drive || slash(0) && slash(1) && bytes.len() > 2 && !slash(2)
 }
 
+/// `\\server\share`, `\\?\`, `\\.\`, `\??\`, with either slash: a path into another computer or a device. Looking whether there
+/// is such a file already makes Windows sign in to that computer.
+fn elsewhere(raw: &str) -> bool {
+    let raw = raw.replace('/', "\\");
+    raw.starts_with(r"\\") || raw.starts_with(r"\??")
+}
+
+/// The WSL system's own files as Windows names them.
+fn in_wsl(raw: &str) -> bool {
+    let raw = raw.replace('/', "\\").to_lowercase();
+    [r"\\wsl$\", r"\\wsl.localhost\"].iter().any(|own| raw.starts_with(own))
+}
+
 /// The file `raw` names, relative to `cwd` unless absolute; a typed or copied screenshot name with a plain space before
 /// AM/PM also finds the file macOS wrote with a narrow no-break space there, and the other way round.
 fn existing(raw: &str, cwd: &Path) -> Option<PathBuf> {
     static HALF_DAY: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"[ \x{202f}]([AP]M\.\w+)$").expect("a valid pattern"));
+    let home =
+        |raw: &str| raw.strip_prefix("~/").is_some_and(elsewhere) || raw.strip_prefix("~\\").is_some_and(elsewhere);
+    if elsewhere(raw) || home(raw) {
+        return None;
+    }
     let path = match raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\").filter(|_| cfg!(windows))) {
         Some(rest) => user_home().join(rest),
         None => cwd.join(raw),
@@ -256,6 +279,9 @@ fn image_file(raw: &str, cwd: &Path, shell_escaped: bool, translate: Translate) 
         return Some(path);
     }
     if windows_absolute(raw) {
+        if elsewhere(raw) && !in_wsl(raw) {
+            return None;
+        }
         // a Windows path can be pasted into WSL unchanged
         return translate(raw).and_then(|path| existing(&path, cwd));
     }
@@ -490,7 +516,7 @@ mod tests {
             r"C:\Users\me\Pictures\shot.png",
             "C:/Users/me/Pictures/shot.png",
             r"\\wsl$\Ubuntu\home\me\shot.png",
-            "//server/share/shot.png",
+            r"\\wsl.localhost\Ubuntu\home\me\shot.png",
             r"C:\Pictures\$draft\(old)\shot.png",
         ] {
             for quote in ["", "'", "\""] {
@@ -512,6 +538,33 @@ mod tests {
         assert_eq!(image_path_with(r"C:\Pictures\shot.png", dir.path(), &|_| None), None);
         for raw in ["missing.png", "/missing/shot.png", "~/missing.png", "C:shot.png", r"relative\shot.png"] {
             assert_eq!(image_path_with(raw, dir.path(), &no_translation), None, "{raw}");
+        }
+    }
+
+    #[test]
+    fn a_network_or_device_path_is_never_looked_at() {
+        let dir = tempfile::tempdir().unwrap();
+        for raw in [
+            r"\\server\share\x.png",
+            "//server/share/x.png",
+            r"/\server/share/x.png",
+            r"\/server\share\x.png",
+            r"\\?\UNC\server\share\x.png",
+            r"\\.\pipe\x.png",
+            r"\??\UNC\server\share\x.png",
+            r"~/\\server\share\x.png",
+            r"\\\\server\\share\\x.png",
+        ] {
+            assert!(elsewhere(raw.trim_start_matches("~/")), "{raw}");
+            for quote in ["", "'", "\""] {
+                let text = format!("{quote}{raw}{quote}");
+                assert_eq!(image_path_with(&text, dir.path(), &no_translation), None, "{text}");
+                let (images, problems) = find_images_with(&text, dir.path(), LIMIT, &no_translation);
+                assert!(images.is_empty() && problems.is_empty(), "{text}");
+            }
+        }
+        for raw in ["x.png", "/x.png", r"C:\x.png", r"pics\x.png", "~/x.png"] {
+            assert!(!elsewhere(raw), "{raw}");
         }
     }
 

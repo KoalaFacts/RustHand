@@ -31,9 +31,12 @@ pub struct Ended {
     pub usage: Usage,
     /// What the program did not let its model do, each in a line.
     pub denied: Vec<String>,
+    /// The answer was among what an observer was shown.
+    pub shown: bool,
 }
 
-/// Send `message` to the program, in its own session when this one has been used before.
+/// Send `message` to the program, in its own session when this one has been used before. The agent's notes go before it:
+/// the program sees nothing else of what happened here since.
 pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> Result<Ended, RunError> {
     let _lock = agent.lock()?;
     let cfg = agent.cfg.clone();
@@ -44,7 +47,9 @@ pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> 
     agent.link.turn = turn;
     agent.meta["status"] = "running".into();
     agent.meta["auth"] = cli.id.into();
-    agent.items.push(user_message(vec![text_part(message)]));
+    let notes = agent.notes.join("\n");
+    let whole = if notes.is_empty() { message.to_string() } else { format!("{notes}\n\n{message}") };
+    agent.items.push(user_message(vec![text_part(&whole)]));
     agent.link.journal("user", json!({"text": message, "images": 0}))?;
     agent.save_transcript(true)?;
     agent.save_meta()?;
@@ -58,7 +63,8 @@ pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> 
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut tree = Tree::spawn(command).map_err(failed)?;
     agent.control.set_command(Some(tree.killer()));
-    let input = cli.input(message);
+    agent.notes.clear();
+    let input = cli.input(&whole);
     let mut stdin = tree.child.stdin.take().expect("piped");
     // not waited for: a program that ends early leaves it unread
     std::thread::spawn(move || stdin.write_all(input.as_bytes()));
@@ -195,6 +201,8 @@ impl Show<'_> {
                 self.said += &delta;
                 if whole {
                     self.last = text;
+                    // nothing more of it comes: it need not wait for what happens next to be shown
+                    self.agent.link.observe("stream", json!({"event": "response.output_item.done", "data": {}}));
                 }
             }
             Event::Reasoning(text) => {
@@ -240,7 +248,7 @@ impl Show<'_> {
         }
         self.close_text()?;
         let shown = shown(&name, &args);
-        self.agent.link.observe("tool_start", json!({"name": name, "args": args, "shown": shown}));
+        self.agent.link.observe("tool_start", json!({"id": id, "name": name, "args": args, "shown": shown}));
         self.agent.meta["tool_calls"] = (self.agent.count("tool_calls") + 1).into();
         self.open.push(Open { id, name, args, since: now() });
         Ok(())
@@ -255,7 +263,7 @@ impl Show<'_> {
             let line = first_line(output);
             code.map_or_else(|| line.to_string(), |code| format!("[exit {code}] {line}"))
         });
-        let end = json!({"name": tool.name, "result": text, "failed": why, "denied": denied});
+        let end = json!({"id": tool.id, "name": tool.name, "result": text, "failed": why, "denied": denied});
         self.agent.link.observe("tool_end", end);
         let name = self.journal_call(&tool)?;
         self.agent.link.journal(
@@ -297,7 +305,7 @@ impl Show<'_> {
         // a reason that only repeats what was denied is left to the journal
         let told = what.split_once(' ').is_some_and(|(_, about)| why.contains(about));
         let line = if why.is_empty() || told { what } else { format!("{what} ({})", first_line(why)) };
-        self.agent.link.observe("denied", json!({"name": name, "args": args, "message": why, "shown": line}));
+        self.agent.link.observe("denied", json!({"id": id, "name": name, "args": args, "message": why, "shown": line}));
         self.agent.link.journal("denied", json!({"tool": name, "args": dumps(&args), "message": why}))?;
         self.denied.push(Denial { id, name, line });
         Ok(())
@@ -309,7 +317,8 @@ impl Show<'_> {
         }
         let last = if self.last.is_empty() { self.said.trim().to_string() } else { self.last.clone() };
         self.close_text()?;
-        if let (true, Some((true, Some(reply), ..))) = (last.is_empty(), &self.end) {
+        let shown = !last.is_empty();
+        if let (false, Some((true, Some(reply), ..))) = (shown, &self.end) {
             self.agent.link.journal("assistant", json!({ "text": reply }))?; // told of nowhere else
         }
         let (ended, reply, error, total) = self.end.take().unwrap_or_default();
@@ -340,7 +349,7 @@ impl Show<'_> {
         agent.meta["finish_summary"] = if ok { Value::Null } else { summary.as_str().into() };
         agent.save_transcript(true)?;
         agent.save_meta()?;
-        Ok(Ended { ok, summary, usage, denied: self.denied.into_iter().map(|d| d.line).collect() })
+        Ok(Ended { ok, summary, usage, denied: self.denied.into_iter().map(|d| d.line).collect(), shown })
     }
 }
 
@@ -382,7 +391,7 @@ fn command_of(args: &Value) -> Option<&str> {
 }
 
 /// A tool call in one line: `$ command`, or the tool and what it works on.
-fn shown(name: &str, args: &Value) -> String {
+pub(crate) fn shown(name: &str, args: &Value) -> String {
     if let Some(command) = command_of(args) {
         return format!("$ {command}");
     }

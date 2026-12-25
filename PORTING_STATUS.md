@@ -4,7 +4,7 @@ Plan: see PLAN.md (phases, layout, decisions, per-run protocol).
 Upstream: https://github.com/microsoft/FreeHand pinned at 5b1136d2f0372bd68d44023bda549e4a83017723 (0.1.4)
 
 ## Current phase
-Phase 5: interactive terminal UI
+Phase 7: web interface, server side
 
 ## Done
 - Workspace skeleton: crates/runtime (rusthand-runtime), crates/cli (rusthand); builds clean
@@ -35,12 +35,26 @@ Phase 5: interactive terminal UI
 - `gitflow` (commit, push, pull request page, worktrees, merge back), `connections` (add, edit, remove, models, picker)
 - `modelicons` (checked against upstream for 580 names), `suggestions`. Rebuilding model-icons.json from its sources belongs to xtask (Phase 10)
 - `inputs` (completion, history, images named in a message, `!command`) and `clipboard` (PNG or bitmap on Windows, osascript, wl-paste, xclip). Reading a real clipboard has not been tried on any system; only the bitmap conversion is tested
+- `ui/`: `text` (styled cells), `palette`, `buffer` (the text typed; placeholders stay whole), `vi`, `attachments`, `editor`, `meter` (the context bar and its slam), `slash` (the commands), `area` (the input, menu, shortcuts, footer: keys in, `Act` and rows out, no terminal)
+- `ui/`: `rich` (text by role, wrapped and drawn anew), `syntax`, `markdown`, `phrases`, `log` (what was printed, scrolling, search, selection), `render` (what the agent does; the activity line; replay), `changes` (the /diff view), `keys` (what a Unix terminal sends), `theme` (dark, light, or as the terminal is)
+- `ui/repl` (one thread owns the screen; keys, the agent and questions come to it as messages), `turn` (a turn in its own thread), `ask` (pickers, a line, waiting), `actions` (slash commands), `signin`, `back` (undo, rewind); tests/repl.rs drives it through a fake screen
+- `ui/screen`: the terminal (raw mode, alternate screen, colours, mouse, keyboard thread, lending it to an editor); tests/terminal.rs runs the program in a pseudo-terminal. `rusthand` alone now starts a session
+- `mcp` (stdio, HTTP and event streams, a server kept running across calls), `mcpcommands` (`rusthand mcp ...`), `/mcp`; the first message names the servers; `proc::spawn_detached`
+- `acp` (`rusthand acp`: JSON-RPC over standard input and output, sessions, prompts, cancel, load with replay) and the first half of `control` (a session driven by a program: `history`, turns, events); `ui/turn` is shared with the terminal
+- `acp_mcp` (the MCP servers an ACP client supplies: checked, reached from bash through the `acp` process, cut by a cancellation, gone with the client). Phase 6 is complete; ACP has only been tried with the test client, not with a real editor
+- `control`: messages that wait, settings, stopping, `!command`; `control/files`: undo, rewind (with a preview), branch; `control/state`: what an
+  interface shows, the context view; `control/watch`: a turn of another process followed, the next question; events are numbered and the last 500
+  come again; tests/control.rs
 - `agentcli` (not upstream, D16): Claude Code, Codex and Antigravity as connections, for `-p`, `--json`, `-c` and
   `--resume`; `use`, `doctor`. Tried live on Windows on 2026-12-22 with Claude Code 2.1.354, Codex 0.179.0 and
   Antigravity 1.6.1. The tests use scripts in their place
+- `agentcli` in the interactive session: each message is a run of the program in its own session (`ui/turn`), its tools,
+  denials and use are shown (`ui/render`), Esc ends its process tree, what is typed meanwhile is the next turn, and
+  commands about what the program does by itself say so; tests/cli_session.rs. On 2026-12-25 a turn and a follow-up
+  worked with each of the three through ConPTY; tools, denials and Esc in this mode were only tried with scripts
 
 ## Next (first unticked box in PLAN.md section 5)
-- Phase 5: Line editor: keys, paste, attached images, the completion menu (`tui.InputArea`, `ui.py`)
+- Phase 7: `server.rs`
 
 ## Open issues
 - static.rust-lang.org is blocked for the runs, so rustup cannot add the windows-gnu and wasm32 targets. Windows code is
@@ -50,10 +64,29 @@ Phase 5: interactive terminal UI
   ureq's default `aws-lc-rs` (a large C library that needs CMake and NASM on Windows). A pure-Rust provider exists
   (`rustls-rustcrypto`, still a 0.1 pre-release): the owner may prefer it; it is one line in `runtime/src/net.rs`.
   rustls 0.23.49 marks `ring` deprecated because it has no post-quantum key exchange, so a later rustls may drop it.
+- D8: `reedline` draws its own prompt and keeps its editor private, so it cannot run an input with a menu, a footer and a
+  stage around it, nor treat a placeholder as one letter. `ui/buffer.rs` uses its `LineBuffer` (text, cursor, letters as
+  people see them); keys, words, undo and vi are our own. Keys come from `crossterm`. The table is unchanged.
+- The interactive terminal passes `cargo test --test terminal` in ConPTY on real Windows (2026-12-25); Wine's shows
+  nothing even for `echo`. Not yet tried by hand in Windows Terminal: a paste of several lines, the wheel and a drag,
+  Alt-V with a screenshot, Ctrl-G.
+- Many tests start Git and bash and wait 20 to 30 seconds at most. On a Windows computer that is busy with other work
+  they can run out of time when several test programs run at once: run those that failed again, a few at a time.
+- On Windows the palette follows the setting and $COLORFGBG only: `crossterm` reads the console there and gives a
+  terminal's answers as typed text, so the terminal is asked nothing (`Screen::answers`; `ui/theme.rs` follows a Unix
+  terminal's background as it changes).
+- Different from upstream on purpose: the welcome is text only (the drawn f is FreeHand's logo); a persistent
+  MCP server is reached over 127.0.0.1 with a secret kept in the person's folder, not over a Unix socket, and so
+  are an ACP client's servers, which run in the `acp` process itself, not in a worker each; the session does not take up a new context window that a refreshed model list gives it; the list of models is
+  fetched when it is first asked for, not at the start.
 
 - `agentcli`: Codex reports what its sandbox blocked only as a failed command, so RustHand cannot call that a denial.
   Codex refuses to work outside a Git repository (`--skip-git-repo-check` is not passed). Antigravity's `ERROR` step
   state and `denied_actions` are not in its documentation and may change.
+- `agentcli` in the interactive session: an image goes by its path, so one from the clipboard is refused; /rewind brings
+  back files only, because the program keeps its own conversation; /context, /fork, /mcp, /skills and /login do not
+  apply; nobody can approve a tool while it runs, so what the program's own settings do not allow is denied.
+- `agentcli` over ACP: not supported yet; `Controller::open` refuses such a session and says where it works.
 
 ## Windows, for real
 The owner's computer has Rust (stable, MSVC) and Git for Windows. With the owner's agreement the run of 2026-12-22 ran
@@ -71,7 +104,9 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
    `library/Cargo.lock` add a `windows-link` 0.0.0 package and name it in the dependencies of `std`.
 3. Stage the sources, then with `RUSTC_BOOTSTRAP=1`:
    `cargo clippy -Zbuild-std=std,panic_abort,test --target x86_64-pc-windows-gnu --workspace --all-targets -- -D warnings`
-   and the same with `cargo test`, with a runner that starts `wine` in a clean environment (`env -i HOME PATH ...`).
+   and the same with `cargo test`, with a runner that starts `wine` in a clean environment (`env -i HOME PATH
+   LC_ALL=C.UTF-8 CARGO_PKG_NAME=rusthand RUSTHAND_UNDER_WINE=1 ...`: names that are not ASCII, a test's stand-in for a
+   key, and Wine's pseudo-terminal, which shows nothing).
 4. For Phase 8: the same Ubuntu release has `libstd-rust-1.97-dev-wasm32`.
 
 ## Conventions
@@ -122,3 +157,14 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: `modelicons.rs`: done.
 - 2026-12-22: `inputs.rs`: done.
 - 2026-12-22: pushed to KoalaFacts/RustHand; from here on every box goes through a pull request.
+- 2026-12-22: Line editor: done.
+- 2026-12-22: Renderer: done.
+- 2026-12-22: REPL loop: done (all commands but /mcp, which needs Phase 6).
+- 2026-12-22: Full-screen mode: done; ConPTY not tried on real Windows.
+- 2026-12-22: mcp.rs: done (Linux and, under Wine, Windows; only fake servers).
+- 2026-12-22: acp.rs: done, with the first half of control.rs (box split in PLAN.md). 
+- 2026-12-22: acp_mcp.rs: done (418 tests on Linux; mcp, acp and acp_mcp under Wine too).
+- 2026-12-22: control.rs, second part: done (427 tests on Linux; lib, acp, control and repl under Wine too).
+- 2026-12-24: control.rs, third part: done.
+- 2026-12-25: merged main into phase-5-line-editor's work; agent programs in the interactive session; control characters shown, not sent to the terminal; network and device paths never looked at; a fork keeps the names of a client's MCP servers.
+- 2026-12-26: phase-5-line-editor merged into interactive-cli; the terminal runs agent programs, ACP still refuses them.

@@ -2,6 +2,7 @@
 //! the form of what Claude Code 2.1, Codex 0.179 and Antigravity 1.6 printed.
 
 use rusthand_app::agentcli::{self, by_id};
+use rusthand_app::control::Controller;
 use rusthand_app::export::markdown;
 use rusthand_app::session::{info, New};
 use rusthand_app::settings::{Config, Home};
@@ -312,4 +313,13 @@ fn a_cancel_ends_the_program_and_keeps_its_session() {
     assert_eq!(ended.unwrap_err(), RunError::Stopped(CallError::Cancelled));
     assert!(start.elapsed() < Duration::from_secs(20)); // the script itself takes 30
     assert_eq!(info(&dir).unwrap().meta["cli_session"], "c-9");
+}
+
+#[test]
+fn an_editor_is_told_that_it_cannot_have_a_session_with_these_programs() {
+    let p = Place::new("claude");
+    let set = Config::from_iter([("provider".to_string(), json!("claude-code"))]);
+    let dir = p.home.create(New { cwd: Some(&p.work), overrides: set, ..New::default() }).unwrap();
+    let why = Controller::open(&p.home, &dir, &p.work, None).err().unwrap().to_string();
+    assert!(why.starts_with("Claude Code works in a terminal only so far: `rusthand`"), "{why}");
 }

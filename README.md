@@ -5,9 +5,9 @@ one `bash` tool and control over its own context. It is an independent project, 
 
 There is no Python and no hand-written JavaScript in it, and Windows, Linux and macOS are treated alike.
 
-**It is unfinished.** One-shot tasks and session management work and are tested against scripted services; it has not been
-tried against a real model yet. The interactive terminal, web and desktop interfaces are still to come. [PLAN.md](PLAN.md)
-has the plan, [PORTING_STATUS.md](PORTING_STATUS.md) where it stands.
+**It is unfinished.** The interactive terminal, one-shot tasks and session management work and are tested against scripted
+services; it has not been tried against a real model yet. The web and the desktop interfaces are still to come.
+[PLAN.md](PLAN.md) has the plan, [PORTING_STATUS.md](PORTING_STATUS.md) where it stands.
 
 ## Try it
 
@@ -17,6 +17,7 @@ You need [Rust](https://rustup.rs) and, on Windows, [Git for Windows](https://gi
 cargo install --git https://github.com/KoalaFacts/RustHand rusthand
 rusthand login            # ChatGPT plan; or `rusthand login openai`, `rusthand login anthropic`, ...
 rusthand doctor           # what is set up, without calling anyone
+rusthand                  # an interactive session here; /help lists its commands and keys
 rusthand -p "What does this project do?"
 rusthand -c -p "And how is it tested?"
 ```
@@ -27,6 +28,7 @@ sign-in, tools and permissions; RustHand sends the task, shows what happens and 
 ```
 rusthand --provider claude-code -p "What does this project do?"   # or codex, or antigravity
 rusthand -c -p "And how is it tested?"                            # goes on in the same session
+rusthand --provider claude-code                                   # an interactive session with it
 rusthand use claude-code                                          # for every new session; `rusthand use` lists them
 ```
 

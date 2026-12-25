@@ -35,6 +35,7 @@ impl Killer {
 impl Tree {
     /// Start `command` as the leader of a new tree.
     pub fn spawn(mut command: Command) -> io::Result<Tree> {
+        let _starting = starting();
         let (child, group) = os::spawn(&mut command)?;
         Ok(Tree { child, group: Killer(Arc::new(Mutex::new(Some(group)))) })
     }
@@ -80,6 +81,30 @@ impl Tree {
     }
 }
 
+/// Held while a command starts, and for good once this process ends.
+static STARTING: Mutex<()> = Mutex::new(());
+
+fn starting() -> MutexGuard<'static, ()> {
+    STARTING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// End this process, but not while another thread is halfway through starting a command: on Windows that command would
+/// stay suspended for ever.
+pub fn exit(code: i32) -> ! {
+    let _none_starts = starting();
+    std::process::exit(code)
+}
+
+/// Start a program that outlives this one: a server for later runs. It has no terminal and none of this program's
+/// output, whose reader would otherwise wait for it to end.
+pub fn spawn_detached(mut command: Command) -> io::Result<()> {
+    use std::process::Stdio;
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut child = os::spawn_detached(&mut command)?;
+    std::thread::spawn(move || child.wait()); // collects the process, should it end first
+    Ok(())
+}
+
 /// A status as Python's `returncode`: the exit code, or minus the signal that ended the process.
 pub fn return_code(status: ExitStatus) -> i32 {
     #[cfg(unix)]
@@ -118,6 +143,10 @@ mod os {
         let pid = Pid::from_child(&child);
         Ok((child, Group(pid)))
     }
+
+    pub fn spawn_detached(command: &mut Command) -> io::Result<Child> {
+        spawn(command).map(|(child, _)| child)
+    }
 }
 
 #[cfg(windows)]
@@ -125,13 +154,17 @@ mod os {
     use super::*;
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::os::windows::process::CommandExt;
-    use windows_sys::Win32::Foundation::{ERROR_NO_MORE_FILES, HANDLE, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Foundation::{
+        SetHandleInformation, ERROR_NO_MORE_FILES, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE,
+    };
+    use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
     };
     use windows_sys::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW, TerminateJobObject};
     use windows_sys::Win32::System::Threading::{
-        OpenThread, ResumeThread, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED, THREAD_SUSPEND_RESUME,
+        OpenThread, ResumeThread, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED, DETACHED_PROCESS,
+        THREAD_SUSPEND_RESUME,
     };
 
     pub struct Group(OwnedHandle);
@@ -168,6 +201,15 @@ mod os {
             return Err(e);
         }
         Ok((child, Group(job)))
+    }
+
+    pub fn spawn_detached(command: &mut Command) -> io::Result<Child> {
+        // a new process gets every handle that may be inherited, not only the three it is given
+        for name in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+            // SAFETY: plain system calls; a handle that is missing or closed makes the second fail, which is fine.
+            unsafe { SetHandleInformation(GetStdHandle(name), HANDLE_FLAG_INHERIT, 0) };
+        }
+        command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP).spawn()
     }
 
     /// Let a process that was created suspended run: resume its only thread. (std does not hand out its handle.)
@@ -268,6 +310,36 @@ mod tests {
         tree.kill().unwrap();
         std::io::copy(&mut out, &mut std::io::sink()).unwrap(); // ends only when nobody holds the pipe
         assert!(start.elapsed() < Duration::from_secs(10));
+    }
+
+    /// Not a test: this program run again, to end while its threads start commands.
+    #[test]
+    fn ends_while_commands_start() {
+        if std::env::var_os("RUSTHAND_TEST_EXIT").is_none() {
+            return;
+        }
+        for _ in 0..4 {
+            std::thread::spawn(|| loop {
+                let _ = Tree::spawn(shell("exit", "exit")).map(|mut tree| tree.wait(None));
+            });
+        }
+        std::thread::sleep(Duration::from_millis(400));
+        exit(0);
+    }
+
+    /// On Windows a command starts suspended: one that nobody resumes stays for ever, and holds this process's output.
+    #[test]
+    fn no_command_is_left_half_started_at_the_end() {
+        for _ in 0..5 {
+            let mut command = Command::new(std::env::current_exe().unwrap());
+            command.args(["--exact", "proc::tests::ends_while_commands_start"]).env("RUSTHAND_TEST_EXIT", "1");
+            let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
+            let mut said = child.stderr.take().unwrap();
+            let (sender, closed) = std::sync::mpsc::channel();
+            std::thread::spawn(move || sender.send(std::io::copy(&mut said, &mut std::io::sink())));
+            child.wait().unwrap();
+            assert!(closed.recv_timeout(Duration::from_secs(10)).is_ok(), "a command it started is still there");
+        }
     }
 
     #[cfg(unix)]

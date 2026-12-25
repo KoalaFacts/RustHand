@@ -255,7 +255,7 @@ fn mistakes_on_the_command_line_send_nothing() {
         (&["--provider", "openai-chat", "-p", "hi"][..], "needs --api-base and --model"),
         (&["--effort", "extreme", "-p", "hi"], "possible values"),
         (&["-p", "hi", "hello"], "Give the task once"),
-        (&["hello"], "not there yet"),
+        (&["hello"], "needs a terminal"),
     ] {
         let ran = p.run(args);
         assert!(ran.code == 2 && ran.err.contains(want), "{args:?}: {}", ran.err);

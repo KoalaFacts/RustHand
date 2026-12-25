@@ -53,14 +53,28 @@ fn on_path(env: &Env, name: &str) -> Option<PathBuf> {
     path_dirs(env).into_iter().map(|dir| dir.join(name)).find(runnable)
 }
 
-/// A program on PATH. On Windows npm installs a launcher `name.cmd` rather than a program.
+/// The program a person means by `name`: as it is when it has a folder in it, else from PATH, whose folders count in
+/// their order. On Windows npm installs a launcher `name.cmd`, beside a shell script `name` that is no program there.
 pub fn find_program(name: &str) -> Option<PathBuf> {
+    let folder = Path::new(name).components().count() > 1;
+    let mut names = Vec::new();
+    if !cfg!(windows) || folder || Path::new(name).extension().is_some() {
+        names.push(name.to_string());
+    }
+    if cfg!(windows) {
+        names.extend(["exe", "cmd", "bat", "com"].map(|ending| format!("{name}.{ending}")));
+    }
+    if folder {
+        return names.into_iter().map(PathBuf::from).find(|p| p.is_file());
+    }
     let env = shellenv::current();
     if !cfg!(windows) {
         return on_path(&env, name);
     }
-    let named = |dir: PathBuf| ["exe", "cmd", "bat"].map(|ending| dir.join(format!("{name}.{ending}")));
-    path_dirs(&env).into_iter().flat_map(named).find(|p| p.is_file())
+    path_dirs(&env)
+        .into_iter()
+        .flat_map(|dir| names.iter().map(move |n| dir.join(n)).collect::<Vec<_>>())
+        .find(|p| p.is_file())
 }
 
 /// Where Git for Windows' bash can be, best first: on PATH, beside the git on PATH, then where its installers put it.

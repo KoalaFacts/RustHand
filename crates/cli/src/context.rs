@@ -2,7 +2,10 @@
 //! files, and which skills there are. Also whether the person trusts the folder those come from.
 
 use crate::gitrun;
+use crate::mcp;
 use crate::settings::{Home, SettingsError};
+use rusthand_runtime::brand::COMMAND;
+use rusthand_runtime::shell::find_program;
 use rusthand_runtime::util::{clip, local_time, shell_path};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -14,6 +17,14 @@ const PROJECT_FILES: [&str; 2] = ["AGENTS.md", "CLAUDE.md"];
 /// Characters of one instruction file that are sent.
 const MOST_CHARS: usize = 40_000;
 const GIT_TIMEOUT: Duration = Duration::from_secs(5);
+/// `path` as people write it: the home folder as `~`.
+pub fn short_path(path: &Path) -> String {
+    match path.strip_prefix(rusthand_runtime::brand::user_home()) {
+        Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Ok(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
+        Err(_) => path.display().to_string(),
+    }
+}
 
 /// The absolute path without links. On Windows without the `\\?\` that the system puts before it, which other
 /// programs do not understand.
@@ -122,9 +133,16 @@ impl Home {
     }
 
     /// Environment and instructions, sent once at the start of a session as part of the first message: the person's
-    /// own AGENTS.md, the project's, and where the skills are. `project` is false in a folder the person does not
-    /// trust, whose AGENTS.md and skills are then left out. Nothing is added for what is not there.
+    /// own AGENTS.md, the project's, where the skills are, and which MCP servers there are. `project` is false in a
+    /// folder the person does not trust, whose AGENTS.md and skills are then left out. Nothing is added for what is not
+    /// there.
     pub fn context_block(&self, cwd: &Path, project: bool) -> String {
+        let servers: Vec<String> = mcp::servers(&self.load_settings()).keys().cloned().collect();
+        self.context_with(cwd, project, &servers)
+    }
+
+    /// The same for a session that reaches these MCP servers.
+    pub fn context_with(&self, cwd: &Path, project: bool, servers: &[String]) -> String {
         let mut parts = vec![format!("<environment>\n{}\n</environment>", environment(cwd))];
         let mine = self.user_file().map(|f| (f, "user_instructions"));
         let theirs = if project { project_files(cwd) } else { Vec::new() };
@@ -150,7 +168,24 @@ impl Home {
                 rows.join("\n")
             ));
         }
+        if !servers.is_empty() {
+            parts.push(mcp::note(servers, &format!("{} mcp", own_command())));
+        }
         format!("<context>\n{}\n</context>\n\n", parts.join("\n"))
+    }
+}
+
+/// How a command the model runs reaches this program: by its name when that is this one on PATH, else by its path.
+pub fn own_command() -> String {
+    let Ok(own) = std::env::current_exe() else { return COMMAND.into() };
+    let on_path = find_program(COMMAND).and_then(|found| found.canonicalize().ok());
+    if on_path.is_some_and(|found| own.canonicalize().is_ok_and(|own| own == found)) {
+        return COMMAND.into();
+    }
+    let path = shell_path(&own);
+    match path.chars().all(|c| c.is_ascii_alphanumeric() || "@%+=:,./-_".contains(c)) {
+        true => path,
+        false => format!("'{}'", path.replace('\'', "'\"'\"'")),
     }
 }
 
