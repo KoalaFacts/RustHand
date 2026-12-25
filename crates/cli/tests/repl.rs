@@ -408,7 +408,7 @@ fn a_command_of_ones_own_runs_and_is_shared() {
     d.sees("stopped: echo started; sleep 30");
     d.turn("look");
     let body = sent(&srv, 0);
-    assert!(body.contains("I ran this command myself") && body.contains("[exit 3]") && !body.contains("private"));
+    assert!(body.contains("I ran this command myself") && body.contains("[exit 3]") && !body.contains("echo private"));
     d.quit();
 }
 

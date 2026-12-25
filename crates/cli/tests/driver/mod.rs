@@ -21,6 +21,8 @@ const LIMIT: Duration = Duration::from_secs(90);
 #[derive(Default)]
 pub struct Shown {
     pub size: (usize, usize),
+    /// The size the session was last told: what it draws has to fit this one, for a test changes `size` at any moment.
+    told: (usize, usize),
     frame: String,
     /// What was said to the terminal, and what was left in it at the end.
     said: String,
@@ -31,13 +33,15 @@ struct Fake(Arc<Mutex<Shown>>);
 
 impl Screen for Fake {
     fn size(&self) -> (usize, usize) {
-        self.0.lock().unwrap().size
+        let mut shown = self.0.lock().unwrap();
+        shown.told = shown.size;
+        shown.told
     }
 
     fn draw(&mut self, rows: &[Line], cursor: Option<(usize, usize)>) {
         let mut shown = self.0.lock().unwrap();
         let text = plain_lines(rows);
-        let (columns, height) = shown.size;
+        let (columns, height) = shown.told;
         assert_eq!(rows.len(), height, "{text}");
         assert!(text.lines().all(|line| width(line) <= columns), "{text}");
         assert!(cursor.is_none_or(|(row, _)| row < height));

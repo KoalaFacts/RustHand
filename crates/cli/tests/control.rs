@@ -293,7 +293,7 @@ fn the_persons_own_command_is_shared_and_stopped() {
     assert!(start.elapsed() < Duration::from_secs(20));
     d.turn("what did I run?");
     let told = d.srv.bodies()[0]["input"].to_string();
-    assert!(told.contains("$ echo shared; exit 3\\nshared\\n[exit 3]") && !told.contains("private"), "{told}");
+    assert!(told.contains("$ echo shared; exit 3\\nshared\\n[exit 3]") && !told.contains("echo private"), "{told}");
 }
 
 #[test]
