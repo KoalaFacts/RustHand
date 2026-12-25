@@ -659,9 +659,7 @@ impl Repl {
     }
 
     pub(super) fn follow_terminal(&mut self, on: bool) {
-        if !self.screen.answers() {
-            return;
-        }
+        let on = on && self.screen.answers();
         let said = self.follow.set(on);
         self.screen.say(&said);
         if on {

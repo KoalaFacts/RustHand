@@ -67,16 +67,14 @@ Phase 7: web interface, server side
 - D8: `reedline` draws its own prompt and keeps its editor private, so it cannot run an input with a menu, a footer and a
   stage around it, nor treat a placeholder as one letter. `ui/buffer.rs` uses its `LineBuffer` (text, cursor, letters as
   people see them); keys, words, undo and vi are our own. Keys come from `crossterm`. The table is unchanged.
-- Pushing: the scheduled task's text says never to push, section 8 of PLAN.md says to push and merge pull requests. The run
-  of 2026-12-22 14:32 UTC followed the task: its commits are on the local branch `phase-5-line-editor`, which starts at
-  `repo-setup` (pull request 1, still open then). The owner decides which of the two is right.
 - The interactive terminal passes `cargo test --test terminal` in ConPTY on real Windows (2026-12-25); Wine's shows
   nothing even for `echo`. Not yet tried by hand in Windows Terminal: a paste of several lines, the wheel and a drag,
   Alt-V with a screenshot, Ctrl-G.
 - Many tests start Git and bash and wait 20 to 30 seconds at most. On a Windows computer that is busy with other work
   they can run out of time when several test programs run at once: run those that failed again, a few at a time.
 - On Windows the palette follows the setting and $COLORFGBG only: `crossterm` reads the console there and gives a
-  terminal's answers as typed text, so the terminal is asked nothing (`Screen::answers`; `ui/theme.rs` follows a Unix terminal's background as it changes).
+  terminal's answers as typed text, so the terminal is asked nothing (`Screen::answers`; `ui/theme.rs` follows a Unix
+  terminal's background as it changes).
 - Different from upstream on purpose: the welcome is text only (the drawn f is FreeHand's logo); a persistent
   MCP server is reached over 127.0.0.1 with a secret kept in the person's folder, not over a Unix socket, and so
   are an ACP client's servers, which run in the `acp` process itself, not in a worker each; the session does not take up a new context window that a refreshed model list gives it; the list of models is
@@ -88,6 +86,7 @@ Phase 7: web interface, server side
 - `agentcli` in the interactive session: an image goes by its path, so one from the clipboard is refused; /rewind brings
   back files only, because the program keeps its own conversation; /context, /fork, /mcp, /skills and /login do not
   apply; nobody can approve a tool while it runs, so what the program's own settings do not allow is denied.
+- `agentcli` over ACP: not supported yet; `Controller::open` refuses such a session and says where it works.
 
 ## Windows, for real
 The owner's computer has Rust (stable, MSVC) and Git for Windows. With the owner's agreement the run of 2026-12-22 ran
@@ -168,3 +167,4 @@ The first `bash` on PATH there is the WSL launcher in System32, which `shell::fi
 - 2026-12-22: control.rs, second part: done (427 tests on Linux; lib, acp, control and repl under Wine too).
 - 2026-12-24: control.rs, third part: done.
 - 2026-12-25: merged main into phase-5-line-editor's work; agent programs in the interactive session; control characters shown, not sent to the terminal; network and device paths never looked at; a fork keeps the names of a client's MCP servers.
+- 2026-12-26: phase-5-line-editor merged into interactive-cli; the terminal runs agent programs, ACP still refuses them.

@@ -23,7 +23,8 @@ pub trait Screen {
     /// Say something to the terminal that is not shown.
     fn say(&mut self, sequence: &str);
 
-    /// Whether what the terminal answers comes back as an answer. Where it does not, it must not be asked anything.
+    /// Whether the terminal's answer to a question can be told from what the person types. Not on Windows: the console
+    /// passes it on as typed letters.
     fn answers(&self) -> bool {
         true
     }
@@ -224,11 +225,6 @@ impl Drop for Tty {
 }
 
 impl Screen for Tty {
-    /// On Windows the console gives a terminal's answer to `crossterm` as if it was typed.
-    fn answers(&self) -> bool {
-        !cfg!(windows)
-    }
-
     fn size(&self) -> (usize, usize) {
         let (columns, rows) = crossterm::terminal::size().unwrap_or((80, 24));
         (usize::from(columns.max(1)), usize::from(rows.max(1)))
@@ -266,6 +262,10 @@ impl Screen for Tty {
 
     fn say(&mut self, sequence: &str) {
         put(sequence);
+    }
+
+    fn answers(&self) -> bool {
+        cfg!(unix)
     }
 
     fn mouse(&mut self, on: bool) {

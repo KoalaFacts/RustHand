@@ -35,7 +35,7 @@ fn size(columns: u16, rows: u16) -> PtySize {
 
 /// Start the program in a trusted folder whose sessions go to `url`. `None` where there is no pseudo-terminal: Wine has
 /// one that shows nothing, and says so in `RUSTHAND_UNDER_WINE` (PORTING_STATUS.md).
-fn start(url: &str, env: &[(&str, &str)]) -> Option<Terminal> {
+fn start(url: &str, args: &[&str], env: &[(&str, &str)]) -> Option<Terminal> {
     if std::env::var_os("RUSTHAND_UNDER_WINE").is_some() {
         eprintln!("skipped: Wine's pseudo-terminal shows nothing");
         return None;
@@ -56,6 +56,7 @@ fn start(url: &str, env: &[(&str, &str)]) -> Option<Terminal> {
         }
     };
     let mut command = CommandBuilder::new(env!("CARGO_BIN_EXE_rusthand"));
+    command.args(args);
     command.cwd(&work);
     command.env("RUSTHAND_HOME", &home.0);
     command.env("TERM", "xterm-256color");
@@ -149,7 +150,7 @@ impl Drop for Terminal {
 #[test]
 fn a_conversation_on_the_whole_screen_which_is_given_back() {
     let srv = FakeResponses::new([vec![say("Hello from the **model**.")]]);
-    let Some(mut t) = start(&srv.url, &[]) else { return };
+    let Some(mut t) = start(&srv.url, &[], &[]) else { return };
     let text = t.sees("? for shortcuts");
     assert!(text.contains("RustHand  v") && text.contains("Ask anything"), "{text}");
     t.send("hi there");
@@ -159,9 +160,10 @@ fn a_conversation_on_the_whole_screen_which_is_given_back() {
     assert!(text.contains(" ├─ Hello from the model.") && text.contains(" › hi there"), "{text}");
     t.master.resize(size(60, 20)).unwrap();
     t.screen.lock().unwrap().screen_mut().set_size(20, 60);
+    // the reader cuts its screen at once: the footer is there again when the program has drawn for the new size
     t.until("the new size", |text| {
-        let ruled = text.contains(&"─".repeat(60)) && !text.contains(&"─".repeat(61));
-        ruled && text.contains("Hello from the model.") && text.contains("? for shortcuts")
+        let fits = text.contains(&"─".repeat(60)) && !text.contains(&"─".repeat(61));
+        fits && text.contains("Hello from the model.") && text.contains("? for shortcuts")
     });
     // a paste of many lines is one placeholder, whichever way the terminal gives it
     let lines: String = (1..=30).map(|i| format!("line {i}\r")).collect();
@@ -191,7 +193,7 @@ mod unix {
     #[test]
     fn colours_follow_the_terminals_background() {
         let srv = FakeResponses::new([vec![say("x")]]);
-        let mut t = start(&srv.url, &[]).unwrap();
+        let mut t = start(&srv.url, &[], &[]).unwrap();
         t.sees("? for shortcuts");
         assert!(t.wrote("\x1b]11;?\x1b\\") && t.wrote("\x1b[?2031$p"));
         let accent = |t: &Terminal, r, g, b| {
@@ -229,7 +231,7 @@ mod unix {
         std::fs::write(&editor, script).unwrap();
         std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o755)).unwrap();
         let srv = FakeResponses::new([vec![say("x")]]);
-        let mut t = start(&srv.url, &[("VISUAL", &format!("'{}'", editor.display()))]).unwrap();
+        let mut t = start(&srv.url, &[], &[("VISUAL", &format!("'{}'", editor.display()))]).unwrap();
         t.sees("? for shortcuts");
         t.send("draft\x07");
         t.sees("EDITING");
@@ -254,5 +256,52 @@ mod unix {
         let run = run.unwrap();
         assert_eq!(run.status.code(), Some(2));
         assert!(String::from_utf8_lossy(&run.stderr).contains("needs a terminal; use `rusthand -p"));
+    }
+}
+
+#[test]
+fn a_session_with_each_agent_program_starts_and_answers() {
+    let bin = tempfile::tempdir().unwrap();
+    // each stand-in prints what the real program prints last
+    for (program, line) in [
+        (
+            "claude",
+            r#"{"type":"result","subtype":"success","is_error":false,"session_id":"c-1","result":"Hello from it."}"#,
+        ),
+        ("codex", r#"{"type":"item.completed","item":{"id":"i","type":"agent_message","text":"Hello from it."}}"#),
+        (
+            "agy",
+            r#"{"event":"result","result":{"conversation_id":"g","status":"SUCCESS","response":"Hello from it."}}"#,
+        ),
+    ] {
+        let end = if program == "codex" { "\n{\"type\":\"turn.completed\",\"usage\":{}}\n" } else { "\n" };
+        std::fs::write(bin.path().join(format!("{program}.jsonl")), format!("{line}{end}")).unwrap();
+        #[cfg(windows)]
+        let (name, script) =
+            (format!("{program}.cmd"), format!("@findstr \"^\" >nul\r\n@type \"%~dp0{program}.jsonl\"\r\n"));
+        #[cfg(not(windows))]
+        let (name, script) =
+            (program, format!("#!/bin/sh\ncat >/dev/null\ncat \"$(dirname \"$0\")/{program}.jsonl\"\n"));
+        std::fs::write(bin.path().join(&name), script).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(bin.path().join(&name), std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+    let known = std::env::var_os("PATH").unwrap_or_default();
+    let dirs = std::iter::once(bin.path().to_path_buf()).chain(std::env::split_paths(&known));
+    let path = std::env::join_paths(dirs).unwrap().into_string().unwrap();
+    for (provider, label) in [("claude-code", "Claude Code"), ("codex", "Codex"), ("antigravity", "Antigravity")] {
+        let Some(mut t) = start("http://127.0.0.1:1", &["--provider", provider], &[("PATH", &path)]) else { return };
+        let text = t.sees("? for shortcuts");
+        assert!(text.contains(&format!("{label}'s own sign-in")), "{text}");
+        t.send("hi there");
+        t.sees("› hi there");
+        t.send("\r");
+        let text = t.sees("Worked for");
+        assert!(text.contains(" ├─ Hello from it."), "{provider}: {text}");
+        t.send("\x04");
+        t.ends();
     }
 }
