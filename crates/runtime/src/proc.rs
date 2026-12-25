@@ -35,6 +35,7 @@ impl Killer {
 impl Tree {
     /// Start `command` as the leader of a new tree.
     pub fn spawn(mut command: Command) -> io::Result<Tree> {
+        let _starting = starting();
         let (child, group) = os::spawn(&mut command)?;
         Ok(Tree { child, group: Killer(Arc::new(Mutex::new(Some(group)))) })
     }
@@ -78,6 +79,20 @@ impl Tree {
         *self.group.lock() = None;
         Ok(status)
     }
+}
+
+/// Held while a command starts, and for good once this process ends.
+static STARTING: Mutex<()> = Mutex::new(());
+
+fn starting() -> MutexGuard<'static, ()> {
+    STARTING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// End this process, but not while another thread is halfway through starting a command: on Windows that command would
+/// stay suspended for ever.
+pub fn exit(code: i32) -> ! {
+    let _none_starts = starting();
+    std::process::exit(code)
 }
 
 /// Start a program that outlives this one: a server for later runs. It has no terminal and none of this program's
@@ -295,6 +310,36 @@ mod tests {
         tree.kill().unwrap();
         std::io::copy(&mut out, &mut std::io::sink()).unwrap(); // ends only when nobody holds the pipe
         assert!(start.elapsed() < Duration::from_secs(10));
+    }
+
+    /// Not a test: this program run again, to end while its threads start commands.
+    #[test]
+    fn ends_while_commands_start() {
+        if std::env::var_os("RUSTHAND_TEST_EXIT").is_none() {
+            return;
+        }
+        for _ in 0..4 {
+            std::thread::spawn(|| loop {
+                let _ = Tree::spawn(shell("exit", "exit")).map(|mut tree| tree.wait(None));
+            });
+        }
+        std::thread::sleep(Duration::from_millis(400));
+        exit(0);
+    }
+
+    /// On Windows a command starts suspended: one that nobody resumes stays for ever, and holds this process's output.
+    #[test]
+    fn no_command_is_left_half_started_at_the_end() {
+        for _ in 0..5 {
+            let mut command = Command::new(std::env::current_exe().unwrap());
+            command.args(["--exact", "proc::tests::ends_while_commands_start"]).env("RUSTHAND_TEST_EXIT", "1");
+            let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
+            let mut said = child.stderr.take().unwrap();
+            let (sender, closed) = std::sync::mpsc::channel();
+            std::thread::spawn(move || sender.send(std::io::copy(&mut said, &mut std::io::sink())));
+            child.wait().unwrap();
+            assert!(closed.recv_timeout(Duration::from_secs(10)).is_ok(), "a command it started is still there");
+        }
     }
 
     #[cfg(unix)]

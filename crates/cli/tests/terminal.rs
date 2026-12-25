@@ -282,11 +282,12 @@ fn a_session_with_each_agent_program_starts_and_answers() {
         #[cfg(not(windows))]
         let (name, script) =
             (program, format!("#!/bin/sh\ncat >/dev/null\ncat \"$(dirname \"$0\")/{program}.jsonl\"\n"));
-        std::fs::write(bin.path().join(&name), script).unwrap();
+        let path = bin.path().join(name);
+        std::fs::write(&path, script).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(bin.path().join(&name), std::fs::Permissions::from_mode(0o755)).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
     }
     let known = std::env::var_os("PATH").unwrap_or_default();

@@ -181,8 +181,13 @@ impl Peer {
             assert!(Instant::now() < end, "it did not stop when its input ended");
             std::thread::sleep(Duration::from_millis(10));
         };
-        let mut said = String::new();
-        self.process.stderr.take().unwrap().read_to_string(&mut said).unwrap();
+        let mut stderr = self.process.stderr.take().unwrap();
+        let (sender, said) = channel();
+        std::thread::spawn(move || {
+            let mut said = String::new();
+            let _ = sender.send(stderr.read_to_string(&mut said).map(|_| said));
+        });
+        let said = said.recv_timeout(Duration::from_secs(15)).expect("something it started is still there").unwrap();
         assert!(status.success() && !said.contains("panicked"), "{status}: {said}");
     }
 }
