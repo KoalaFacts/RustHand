@@ -6,19 +6,22 @@ use crate::context::project_files;
 use crate::hooks;
 use crate::session::New;
 use crate::settings::{Config, Home};
+use crate::ui::text::duration;
 use crate::usercommands::{expand, OWN};
 use rusthand_runtime::agent::{Agent, RunError};
 use rusthand_runtime::brand::{COMMAND, VERSION};
 use rusthand_runtime::calltrace::trace_dir;
 use rusthand_runtime::control::Control;
 use rusthand_runtime::errors::CallError;
+use rusthand_runtime::link::Observer;
 use rusthand_runtime::pyjson::dumps_unicode;
-use rusthand_runtime::util::{py_str, read_json, truthy};
+use rusthand_runtime::util::{local_time, now, py_str, read_json, truthy, utc_time};
 use serde_json::{json, Value};
 use std::error::Error;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 /// Of the events `-p --json` prints; raised when an event changes its meaning or loses a field.
 const JSON_SCHEMA: u32 = 1;
@@ -34,10 +37,46 @@ pub struct Print<'a> {
     pub resume: Option<&'a str>,
 }
 
-/// Print one JSON event. A reader that went away is not the agent's problem.
-fn emit(event: Value) {
+/// An event as it is printed now.
+fn json_line(mut event: Value) -> String {
+    event["time"] = utc_time(now(), "%Y-%m-%dT%H:%M:%SZ").into();
+    dumps_unicode(&event)
+}
+
+/// A reader that went away is not the agent's problem.
+fn print_json(line: &str) {
     let mut out = std::io::stdout().lock();
-    let _ = writeln!(out, "{}", dumps_unicode(&event)).and_then(|()| out.flush());
+    let _ = writeln!(out, "{line}").and_then(|()| out.flush());
+}
+
+fn emit(event: Value) {
+    print_json(&json_line(event));
+}
+
+/// How long nothing was printed, and whether that is long enough to say what an agent program is doing.
+pub struct Silence {
+    first: Duration,
+    again: Duration,
+    since: Instant,
+    /// What was printed last was said about this silence.
+    told: bool,
+}
+
+impl Default for Silence {
+    fn default() -> Silence {
+        Silence::new(Duration::from_secs(30), Duration::from_secs(60))
+    }
+}
+
+impl Silence {
+    /// It is spoken of after `first`, and then every `again`.
+    pub fn new(first: Duration, again: Duration) -> Silence {
+        Silence { first, again, since: Instant::now(), told: false }
+    }
+
+    fn is_long(&self) -> bool {
+        self.since.elapsed() >= if self.told { self.again } else { self.first }
+    }
 }
 
 pub fn run(home: &Home, cwd: &Path, print: Print) -> Result<i32, Box<dyn Error + Send + Sync>> {
@@ -162,15 +201,29 @@ fn show_activity(agent: &mut Agent, dir: &Path, json: bool, resumed: bool) {
             json!({"type": "session", "schema": JSON_SCHEMA, "id": dir.file_name().unwrap_or_default().to_string_lossy(),
             "path": dir.to_string_lossy(), "version": VERSION, "resumed": resumed}),
         );
-        agent.link.observer = Some(Box::new(|kind, data| {
-            if let Some(event) = json_event(kind, data) {
-                emit(event);
-            }
-        }));
+        agent.link.observer = Some(observer(true, Silence::default(), print_json));
     } else {
-        let mut activity = Activity::default();
-        agent.link.observer = Some(Box::new(move |kind, data| activity.show(kind, data)));
+        agent.link.observer = Some(observer(false, Silence::default(), |line| eprintln!("{line}")));
     }
+}
+
+/// Gives `print` a line for each thing to show of what the agent does.
+pub fn observer(json: bool, mut silence: Silence, mut print: impl FnMut(&str) + Send + 'static) -> Observer {
+    let mut activity = Activity::default();
+    Box::new(move |kind, data| {
+        let progress = kind == "cli_progress"; // told of all the time
+        if progress && !silence.is_long() {
+            return;
+        }
+        let lines: Vec<String> = match json {
+            true => json_event(kind, data).map(json_line).into_iter().collect(),
+            false => activity.lines(kind, data),
+        };
+        if !lines.is_empty() {
+            lines.iter().for_each(|line| print(line));
+            (silence.since, silence.told) = (Instant::now(), progress);
+        }
+    })
 }
 
 /// Have an agent program answer a message, in a new session or an earlier one. Returns what [`work`] does.
@@ -332,10 +385,17 @@ fn json_event(kind: &str, data: &Value) -> Option<Value> {
         "tool_end" => json!({"type": kind, "name": data["name"], "result": py_str(&data["result"])}),
         "denied" => json!({"type": kind, "name": data["name"], "args": data["args"], "message": data["message"]}),
         "cli_notice" => json!({"type": "notice", "message": data["message"]}),
+        "cli_progress" => json!({"type": "progress", "turn_seconds": data["turn_seconds"], "doing": data["doing"],
+            "tasks": data["tasks"], "silent_seconds": data["silent_seconds"], "heartbeat": data["heartbeat"],
+            "message": progress_text(data)}),
         "transcript_edit" => with("context_edit"),
         "retry" | "transport_fallback" | "compaction_start" | "compaction" | "compaction_failed" => with(kind),
         _ => return None,
     })
+}
+
+fn progress_text(data: &Value) -> String {
+    format!("{} · {}", py_str(&data["what"]), py_str(&data["heard"]))
 }
 
 /// Plain lines on stderr for what the agent does. What the model says between commands is shown; its last words are
@@ -346,12 +406,6 @@ struct Activity {
 }
 
 impl Activity {
-    fn show(&mut self, kind: &str, data: &Value) {
-        for line in self.lines(kind, data) {
-            eprintln!("{line}");
-        }
-    }
-
     fn lines(&mut self, kind: &str, data: &Value) -> Vec<String> {
         match kind {
             "stream" if data["event"] == "response.output_text.delta" => {
@@ -381,6 +435,10 @@ impl Activity {
             }
             "denied" => return vec![format!("  ✗ not allowed: {}", py_str(&data["shown"]))],
             "cli_notice" => return vec![format!("  ! {}", py_str(&data["message"]))],
+            "cli_progress" => {
+                let turn = duration(data["turn_seconds"].as_f64().unwrap_or_default());
+                return vec![format!("  … {turn}: {} · {}", progress_text(data), local_time("%H:%M:%S"))];
+            }
             "retry" | "transport_fallback" | "compaction_failed" => {
                 self.said.clear(); // the attempt's text is taken back
                 return data["message"].as_str().map(String::from).into_iter().collect();

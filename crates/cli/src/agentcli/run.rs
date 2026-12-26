@@ -1,6 +1,7 @@
 //! One message to a program, and what it does until it answers.
 
-use super::events::{self, Event, Usage};
+use super::events::{self, Event, Task, Usage};
+use super::progress::{progress, Doing};
 use super::{AgentCli, Kind, Turn};
 use rusthand_runtime::agent::{Agent, RunError};
 use rusthand_runtime::errors::CallError;
@@ -21,6 +22,8 @@ use std::time::{Duration, Instant};
 const AFTER_EXIT: Duration = Duration::from_secs(2);
 /// A tool's output as an observer gets it; all of it is in the session.
 const SHOWN_OUTPUT: usize = 40_000;
+/// How often the program is looked after, and a display told what it is doing.
+const TICK: Duration = Duration::from_millis(100);
 
 /// How a message was answered.
 #[derive(Clone, Debug)]
@@ -81,9 +84,14 @@ pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> 
         said: String::new(),
         last: String::new(),
         end: None,
+        used: Usage::default(),
         denied: Vec::new(),
         warning: None,
         minor: 0,
+        start: Instant::now(),
+        heard: None,
+        answered: false,
+        background: Vec::new(),
     };
     let read = show.read(&mut tree, &output);
     let status = match read {
@@ -146,17 +154,32 @@ struct Show<'a> {
     said: String,
     /// Its last whole message.
     last: String,
-    end: Option<(bool, Option<String>, Option<String>, Usage)>,
+    /// How the last of its results ended: there can be several, as it goes on when something in the background is done.
+    end: Option<(bool, Option<String>, Option<String>)>,
+    /// What all of them say was used for this message.
+    used: Usage,
     denied: Vec<Denial>,
     warning: Option<String>,
     minor: usize,
+    start: Instant,
+    /// When the program last printed a line, of whatever kind.
+    heard: Option<Instant>,
+    /// Its last result has come, and nothing of its model since.
+    answered: bool,
+    /// What it runs in the background, as it told last.
+    background: Vec<Task>,
 }
 
 impl Show<'_> {
     fn read(&mut self, tree: &mut Tree, output: &Receiver<String>) -> Result<(), CallError> {
         let mut ended: Option<Instant> = None;
+        let mut told = Instant::now();
         loop {
-            match output.recv_timeout(Duration::from_millis(100)) {
+            if told.elapsed() >= TICK {
+                told = Instant::now();
+                self.tell_progress();
+            }
+            match output.recv_timeout(TICK) {
                 Ok(line) => self.line(&line)?,
                 Err(RecvTimeoutError::Disconnected) => return Ok(()),
                 Err(RecvTimeoutError::Timeout) => {
@@ -169,7 +192,25 @@ impl Show<'_> {
         }
     }
 
+    /// For the displays only, which decide when to show it: the journal gets nothing of it.
+    fn tell_progress(&mut self) {
+        let doing = match () {
+            () if self.heard.is_none() => Doing::Starting,
+            () if !self.open.is_empty() => {
+                let task = |t: &Open| Task { what: shown(&t.name, &t.args), since: Some(t.since) };
+                Doing::Tools(self.open.iter().map(task).collect())
+            }
+            () if !self.answered => Doing::Thinking,
+            () if self.background.is_empty() => Doing::Answered,
+            () => Doing::Background(self.background.clone()),
+        };
+        let silent = self.heard.unwrap_or(self.start).elapsed().as_secs_f64();
+        let data = progress(self.cli, &doing, self.start.elapsed().as_secs_f64(), silent);
+        self.agent.link.observe("cli_progress", data);
+    }
+
     fn line(&mut self, line: &str) -> Result<(), CallError> {
+        self.heard = Some(Instant::now());
         let kept = writeln!(self.raw, "{line}");
         kept.map_err(|e| local_error("the program's output could not be kept", e))?;
         let Ok(data) = serde_json::from_str::<Value>(line) else { return Ok(()) };
@@ -185,6 +226,15 @@ impl Show<'_> {
 
     fn event(&mut self, event: Event) -> Result<(), CallError> {
         match event {
+            Event::End { .. } => self.answered = true,
+            Event::Text { .. } | Event::Reasoning(_) | Event::Thinking | Event::ToolStart { .. } => {
+                self.answered = false; // it goes on after a result
+            }
+            _ => {}
+        }
+        match event {
+            Event::Thinking => {}
+            Event::Background(tasks) => self.background = tasks,
             Event::Session(id) => {
                 // it goes on the next command line, so nothing else than an ID is taken
                 let plain = id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
@@ -228,9 +278,45 @@ impl Show<'_> {
                 self.agent.link.journal("cli_notice", json!({ "text": text }))?;
                 self.minor += 1;
             }
-            Event::End { ok, reply, error, usage } => self.end = Some((ok, reply, error, usage)),
+            Event::End { ok, reply, error, usage, total } => {
+                self.account(&usage, total);
+                self.end = Some((ok, reply, error));
+            }
         }
         Ok(())
+    }
+
+    /// Add what a result tells to the session's counters and to what this message used. Of a total only what the
+    /// counters do not have yet is new, so nothing is counted twice, and a total of zero after a crash takes nothing away.
+    fn account(&mut self, told: &Usage, total: bool) {
+        let agent = &mut *self.agent;
+        let cost = agent.meta["cost_usd"].as_f64();
+        // Codex gives its thread's total once in a run, then only what came on top
+        let more = self.cli.kind == Kind::Codex && self.used.input.is_some();
+        let before = match total && !more {
+            true => Usage {
+                input: agent.meta["input_tokens"].as_i64(),
+                cached: agent.meta["cached_tokens"].as_i64(),
+                written: agent.meta["cache_write_tokens"].as_i64(),
+                output: agent.meta["output_tokens"].as_i64(),
+                cost,
+            },
+            false => Usage { cost, ..Usage::default() },
+        };
+        let usage = told.since(&before);
+        for (key, n) in [
+            ("input_tokens", usage.input),
+            ("cached_tokens", usage.cached),
+            ("cache_write_tokens", usage.written),
+            ("output_tokens", usage.output),
+        ] {
+            agent.meta[key] = (agent.count(key) + n.unwrap_or(0)).into();
+        }
+        if let Some(more) = usage.cost {
+            agent.meta["cost_usd"] = (cost.unwrap_or(0.0) + more).into();
+        }
+        self.used.add(&usage);
+        agent.meta["cost_known"] = self.used.cost.is_some().into();
     }
 
     /// Write down what the model said before something else happens.
@@ -321,7 +407,10 @@ impl Show<'_> {
         if let (false, Some((true, Some(reply), ..))) = (shown, &self.end) {
             self.agent.link.journal("assistant", json!({ "text": reply }))?; // told of nowhere else
         }
-        let (ended, reply, error, total) = self.end.take().unwrap_or_default();
+        if self.end.is_none() {
+            self.agent.meta["cost_known"] = false.into();
+        }
+        let (ended, reply, error) = self.end.take().unwrap_or_default();
         if self.minor > 0 {
             let text =
                 format!("{} gave {} warnings about its own set-up (`log` in the session)", self.cli.label, self.minor);
@@ -342,44 +431,14 @@ impl Show<'_> {
             let part = json!({"type": "output_text", "text": summary});
             agent.items.push(json!({"type": "message", "role": "assistant", "content": [part]}));
         }
-        let usage = account(self.cli.kind, agent, &total);
         let status = if ok { "replied" } else { "error" };
         agent.link.journal("turn_end", json!({"status": status, "summary": if ok { "" } else { &summary }}))?;
         agent.meta["status"] = if ok { "idle" } else { "error" }.into();
         agent.meta["finish_summary"] = if ok { Value::Null } else { summary.as_str().into() };
         agent.save_transcript(true)?;
         agent.save_meta()?;
-        Ok(Ended { ok, summary, usage, denied: self.denied.into_iter().map(|d| d.line).collect(), shown })
+        Ok(Ended { ok, summary, usage: self.used, denied: self.denied.into_iter().map(|d| d.line).collect(), shown })
     }
-}
-
-/// Add what this message used to the session's counters, and return it. Codex and Antigravity count from the start of
-/// their session, and Claude Code does so for the cost alone.
-fn account(kind: Kind, agent: &mut Agent, total: &Usage) -> Usage {
-    let before = match kind {
-        Kind::ClaudeCode => Usage { cost: agent.meta["cost_usd"].as_f64(), ..Usage::default() },
-        Kind::Codex | Kind::Antigravity => Usage {
-            input: agent.meta["input_tokens"].as_i64(),
-            cached: agent.meta["cached_tokens"].as_i64(),
-            written: agent.meta["cache_write_tokens"].as_i64(),
-            output: agent.meta["output_tokens"].as_i64(),
-            cost: None,
-        },
-    };
-    let usage = total.since(&before);
-    for (key, n) in [
-        ("input_tokens", usage.input),
-        ("cached_tokens", usage.cached),
-        ("cache_write_tokens", usage.written),
-        ("output_tokens", usage.output),
-    ] {
-        agent.meta[key] = (agent.count(key) + n.unwrap_or(0)).into();
-    }
-    agent.meta["cost_known"] = usage.cost.is_some().into();
-    if let Some(cost) = usage.cost {
-        agent.meta["cost_usd"] = (before.cost.unwrap_or(0.0) + cost).into();
-    }
-    usage
 }
 
 fn first_line(text: &str) -> &str {

@@ -32,6 +32,18 @@ rusthand --provider claude-code                                   # an interacti
 rusthand use claude-code                                          # for every new session; `rusthand use` lists them
 ```
 
+When `-p` has printed nothing for 30 seconds, and then once a minute, a line on stderr says how long the turn has taken,
+what the program is doing and when it was last heard from. A command that runs for long looks like the first line; if
+Claude Code is stuck, the last time grows, because it reports every 30 seconds while a tool runs:
+
+```
+  … 12m 30s: running $ cargo test (12m 03s) · last heard from Claude Code 4s ago · 14:32:05
+  … 26m 30s: running $ cargo test (26m 03s) · last heard from Claude Code 14m 04s ago · 14:46:05
+  … 40m 10s: waiting for background tasks: Run the suites (12m 40s) · last heard from Claude Code 12m 38s ago (no heartbeat known for this) · 14:59:45
+```
+
+With `--json` the same comes as an event of the type `progress`, and every event has the `time` it was printed (UTC).
+
 RustHand never skips a program's approvals. With `-p` nobody can be asked, so what needs approval is denied, and
 RustHand says so. What is allowed is set in the program's own settings.
 
