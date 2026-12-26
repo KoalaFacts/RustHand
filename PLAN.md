@@ -59,7 +59,7 @@ Python and no hand-written JavaScript: the agent, the CLI, the web interface and
 | D10 | Platforms | Windows, Linux and macOS, all first-class from Phase 0 | Native Windows is a hard requirement; upstream has none yet, so this is new work, not a port |
 | D11 | Dev tooling | `cargo xtask` crate replaces `scripts/*.py`, `.github/scripts/*.py` and `install.sh` | No Python in the repository |
 | D12 | WebAssembly build | `trunk` builds the UI; `rusthand` embeds the built files with `include_bytes!` | One binary serves the web interface with no separate install |
-| D13 | The `bash` tool on Windows | The tool keeps its name and its exact description. On Windows it runs Git for Windows' `bash.exe` (found on PATH, then under Program Files); `rusthand doctor` says which bash is used and how to install one | The model must see the same tool everywhere; Git Bash is what Windows developers already have |
+| D13 | The `bash` tool on Windows | The tool keeps its name and its exact description. On Windows it runs Git for Windows' `bash.exe` (found on PATH, then under Program Files); `rusthand doctor` says which bash is used and how to install one. On every platform a command gets what `bash -lc` gives. The first runs that way; when it has ended, the login shell's state is read in the background (`login.rs`), and later commands start without the profile and are given it. A changed profile file, folder or environment, or a state that does not come back exactly, means the login shell again. The state stays in memory and in the environment, never in a file or on a command line | The model must see the same tool everywhere; Git Bash is what Windows developers already have, but its profile takes seconds |
 | D14 | Process control | Unix: process groups and signals via `rustix`. Windows: Job Objects and `CTRL_BREAK` via `windows-sys`. One `proc` module hides the difference | Cancelling a command must kill its whole tree on every platform |
 | D15 | Paths and files | `std::path` everywhere, never string joins with `/`; data directory from `dirs` (`%USERPROFILE%\.rusthand` on Windows); atomic writes that work on Windows (write then `ReplaceFileW` semantics via `std::fs::rename`) | Windows path and file-locking rules differ from Unix |
 | D16 | Agent programs as connections (not upstream; owner, 2026-12-22) | `claude-code`, `codex` and `antigravity` are values of `provider`. RustHand runs the unmodified program (`agentcli/`), which keeps its own sign-in, prompt, tools and permissions; its credentials are never read and no flag that skips approvals or the sandbox is passed | Each runs its own agent loop, so it is not a `Provider`; the session, journal and exports are RustHand's. `-p` and the interactive session both use it; a message typed while the program works is the next turn, since it cannot be steered |
@@ -78,6 +78,7 @@ crates/runtime/            rusthand-runtime: agent loop + providers (minimal dep
   src/sse.rs               iter_sse, read_stream
   src/wsclient.rs          WebSocket client
   src/shellenv.rs
+  src/shell.rs, login.rs   finding bash and starting a command with it; what the login shell gives, kept (D13)
   src/proc.rs              process trees on Unix and Windows (D14)
   src/progress.rs
   src/calltrace.rs

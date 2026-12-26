@@ -25,6 +25,8 @@ Phase 7: web interface, server side
 - providers: transcript conversion; tests/golden/providers.json holds 299 cases generated from upstream
 - runtime `agent`, `control`, `link`: agent state, settings, transcript, meta
 - runtime `shell`, `bash`: finding bash, running commands 
+- runtime `login` (not upstream, D13): the profile is run for the first command and when something it depends on
+  changed, not for every command
 - runtime `call`: retries, fallbacks, refusals, accounting
 - runtime `compaction`, `turn`: the whole loop, with a scripted model
 - cli (library `rusthand_app`): settings, services, connections (switching only), modelmetadata, context, session; tests/golden/settings.json comes from upstream
@@ -72,6 +74,18 @@ Phase 7: web interface, server side
   Alt-V with a screenshot, Ctrl-G.
 - Many tests start Git and bash and wait 20 to 30 seconds at most. On a Windows computer that is busy with other work
   they can run out of time when several test programs run at once: run those that failed again, a few at a time.
+- `login`: when the first command has ended, four shells run in the background, one after the other: one without the
+  profile, two login shells, one that is given the state. None can be saved: the two login shells show that the profile
+  gives the same each time and in every session, the last that nothing is lost. A command that starts before they are
+  done still runs the profile. Measured on 2026-12-26 on one busy Windows computer with 24 processors, Git for Windows
+  and a profile of 145 functions, release build, five rounds: an empty command took 3.3 to 5.7 s with the login shell
+  and 0.21 to 0.35 s later; later commands were fast 14.9 to 23.4 s (median 16.3) after the first one started. This
+  depends on how long the login shell takes, about twice that after the first command, and so on the profile, the virus
+  scanner and what else runs. It is once for each folder and environment in a process; sessions and hooks share it.
+- `login`: every command runs the profile when that prints something, sets another value each time (a random number, the
+  time, a new ssh-agent), uses the session, changes a limit or the folder, or reads a file by a relative path. What a
+  profile takes from elsewhere (a file that only a program it runs knows of, the network) is read anew after 10 minutes.
+  The Rust tests ran on Windows only; the shell commands were also tried with bash 5.2 on Linux, not with macOS' 3.2.
 - On Windows the palette follows the setting and $COLORFGBG only: `crossterm` reads the console there and gives a
   terminal's answers as typed text, so the terminal is asked nothing (`Screen::answers`; `ui/theme.rs` follows a Unix
   terminal's background as it changes).

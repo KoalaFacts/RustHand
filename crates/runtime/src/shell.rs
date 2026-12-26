@@ -5,8 +5,9 @@
 //! with here-documents exceed, and a program parses its own command line, by rules that differ for quotes and
 //! backslashes.
 
+use crate::login;
 use crate::shellenv::{self, Env};
-use crate::util::shell_path;
+use crate::util::{shell_path, with_added_suffix};
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -110,14 +111,26 @@ fn is_wsl(dir: &Path, env: &Env) -> bool {
     text.starts_with(&system) || text.contains("\\microsoft\\windowsapps")
 }
 
-/// `bash -lc command`, ready to start in `cwd`. `script` is a file it may use, which [`Shell::done`] removes.
+/// `bash -lc command`, ready to start. The files it uses go when this is dropped.
 pub struct Shell {
     pub command: Command,
-    script: Option<PathBuf>,
+    files: Vec<PathBuf>,
+    /// What the login shell gives depends on this; it is found out when the command has ended.
+    login: Option<login::Key>,
 }
 
+/// `bash -lc line` in `cwd`, without running the profile again when what it gives is known ([`login`]). `script` is a
+/// file it may use, and so is that name with `.login` added.
 pub fn prepare(bash: &Path, line: &str, cwd: &Path, mut env: Env, script: &Path) -> io::Result<Shell> {
-    prepare_for(bash, line, cwd, &mut env, script, cfg!(windows) || line.len() > LONGEST_ARGUMENT)
+    if cfg!(windows) {
+        shellenv::set(&mut env, "CHERE_INVOKING", "1"); // a login shell stays in the directory it was started in
+    }
+    let key = login::Key::new(bash, cwd, &env);
+    let login = login::state(&key);
+    let through_file = cfg!(windows) || line.len() > LONGEST_ARGUMENT;
+    let mut shell = prepare_for(bash, line, cwd, &mut env, script, through_file, login.as_deref())?;
+    shell.login = Some(key);
+    Ok(shell)
 }
 
 fn prepare_for(
@@ -127,9 +140,19 @@ fn prepare_for(
     env: &mut Env,
     script: &Path,
     through_file: bool,
+    login: Option<&str>,
 ) -> io::Result<Shell> {
-    let mut command = Command::new(bash);
+    let mut shell = Shell { command: Command::new(bash), files: Vec::new(), login: None };
+    let command = &mut shell.command;
+    if let Some(state) = login {
+        let file = with_added_suffix(script, ".login");
+        if login::give(env, state, &file).is_ok() {
+            command.arg("--noprofile");
+        }
+        shell.files.push(file);
+    }
     if through_file {
+        shell.files.push(script.to_path_buf());
         std::fs::write(script, line)?;
         // the variable is gone before the command starts; bash reads the whole file first
         command.args(["-lc", "f=$RUSTHAND_COMMAND; unset RUSTHAND_COMMAND; set --; . \"$f\""]);
@@ -137,17 +160,17 @@ fn prepare_for(
     } else {
         command.args(["-lc", line]);
     }
-    if cfg!(windows) {
-        shellenv::set(env, "CHERE_INVOKING", "1"); // a login shell stays in the directory it was started in
-    }
     command.current_dir(cwd).env_clear().envs(env.iter());
-    Ok(Shell { command, script: through_file.then(|| script.to_path_buf()) })
+    Ok(shell)
 }
 
 impl Drop for Shell {
     fn drop(&mut self) {
-        if let Some(script) = &self.script {
-            let _ = std::fs::remove_file(script);
+        for file in &self.files {
+            let _ = std::fs::remove_file(file);
+        }
+        if let Some(key) = self.login.take() {
+            login::learn(key);
         }
     }
 }
@@ -194,7 +217,8 @@ mod tests {
         let run = |through_file| {
             let script = dir.path().join("command.sh");
             let mut env = shellenv::current();
-            let mut shell = prepare_for(&bash, line, dir.path(), &mut env, &script, through_file).unwrap();
+            shellenv::set(&mut env, "CHERE_INVOKING", "1");
+            let mut shell = prepare_for(&bash, line, dir.path(), &mut env, &script, through_file, None).unwrap();
             let out = shell.command.output().unwrap();
             drop(shell);
             assert!(!script.exists());
@@ -203,5 +227,133 @@ mod tests {
         let (text, code) = run(true);
         assert!(text.contains("-0-gone\na\\b \"q\" $x 很\n1\n"), "{text}");
         assert_eq!((code, run(false)), (Some(7), (text, Some(7))));
+    }
+
+    /// A home folder of its own, whose profile counts how often it is read.
+    struct Person {
+        bash: PathBuf,
+        dir: tempfile::TempDir,
+        env: Env,
+    }
+
+    impl Person {
+        fn new(profile: &str) -> Option<Person> {
+            let bash = find_bash()?;
+            let dir = tempfile::tempdir().unwrap();
+            let mut env = shellenv::current();
+            shellenv::set(&mut env, "HOME", shell_path(dir.path()));
+            shellenv::set(&mut env, "GIVEN", "as given");
+            shellenv::set(&mut env, "RUSTHAND_SESSION", "one");
+            let person = Person { bash, dir, env };
+            person.write(".bash_profile", &format!("echo >> \"$HOME/read\"\n{profile}"));
+            Some(person)
+        }
+
+        fn write(&self, name: &str, text: &str) {
+            std::fs::write(self.dir.path().join(name), text).unwrap();
+        }
+
+        /// What a command prints, its exit code, and whether it ran the profile.
+        fn run(&self, line: &str) -> (String, Option<i32>, bool) {
+            let mut shell =
+                prepare(&self.bash, line, self.dir.path(), self.env.clone(), &self.dir.path().join("c.sh")).unwrap();
+            let out = shell.command.output().unwrap();
+            let login = !shell.command.get_args().any(|arg| arg == "--noprofile");
+            drop(shell);
+            assert!(!self.dir.path().join("c.sh.login").exists());
+            (String::from_utf8_lossy(&[out.stdout, out.stderr].concat()).into_owned(), out.status.code(), login)
+        }
+
+        /// Wait for what the last command started in the background.
+        fn settle(&self) {
+            let mut env = self.env.clone();
+            if cfg!(windows) {
+                shellenv::set(&mut env, "CHERE_INVOKING", "1");
+            }
+            login::settle(&login::Key::new(&self.bash, self.dir.path(), &env));
+        }
+    }
+
+    #[test]
+    fn later_commands_get_what_the_profile_gives_without_running_it() {
+        let profile = r#"
+            export SECRET=$'two\nlines "q" \\ $x 很' PATH="$HOME/bin:$PATH"
+            unset GIVEN
+            plain='not exported'; list=(a 'b c'); declare -r FIXED=1
+            greet() { echo "hello $plain"; }; export -f greet
+            shopt -s expand_aliases nullglob; alias hi='echo alias'
+            set -o pipefail; umask 027; trap 'echo bye' EXIT
+            if [ -f "$HOME/extra" ]; then . "$HOME/extra"; fi
+            false"#;
+        let Some(mut person) = Person::new(profile) else { return };
+        person.write(".bash_logout", "echo logout");
+        // the environment, and where the shell itself is asked, everything it can say of its state
+        let line = "echo $?-$0-$#-$-; hi; greet; bash -c greet; pwd; echo no*file; declare -p list FIXED PATH; umask\n\
+            shopt; set -o; alias; trap; declare -F | wc -l; env | grep -v '^_=' | sort; no-such-command; exit 7";
+        let first = person.run(line);
+        assert!(first.2 && first.1 == Some(7) && first.0.contains("hello not exported\nhello \n"), "{first:?}");
+        person.settle();
+        let read = || std::fs::read(person.dir.path().join("read")).unwrap().len();
+        let before = read();
+        let second = person.run(line);
+        assert!(!second.2, "the login shell ran again");
+        assert_eq!((&second.0, second.1), (&first.0, first.1));
+        assert_eq!(read(), before);
+
+        // a file the profile only looked for, then a change of it, then a variable
+        for value in ["one", "other"] {
+            person.write("extra", &format!("export EXTRA={value}"));
+            assert_eq!(person.run("trap - EXIT; echo $EXTRA").0.trim(), value);
+            person.settle();
+            let (text, _, login) = person.run("trap - EXIT; echo $EXTRA");
+            assert_eq!((text.trim(), login), (value, false));
+        }
+        let old = person.env.clone();
+        shellenv::set(&mut person.env, "ONLY_HERE", "1");
+        assert_eq!(person.run("trap - EXIT; echo ${ONLY_HERE-none}").0.trim(), "1");
+        person.settle();
+        assert_eq!(person.run("trap - EXIT; echo ${ONLY_HERE-none}").0.trim(), "1");
+        person.env = old;
+        let (text, _, login) = person.run("trap - EXIT; echo ${ONLY_HERE-none}");
+        assert_eq!((text.trim(), login), ("none", false));
+        shellenv::set(&mut person.env, "RUSTHAND_SESSION", "another");
+        let (text, _, login) = person.run("trap - EXIT; echo $RUSTHAND_SESSION");
+        assert_eq!((text.trim(), login), ("another", false));
+    }
+
+    #[test]
+    fn what_cannot_be_carried_over_is_left_to_the_login_shell() {
+        std::thread::scope(|scope| {
+            for profile in [
+                "echo printed",
+                "export EACH=$$-$RANDOM-$RANDOM",
+                "export EACH=$RUSTHAND_SESSION",
+                "[ \"$RUSTHAND_SESSION\" = one ] && EACH=1; true",
+                "cd /",
+                "exit 4",
+            ] {
+                scope.spawn(move || {
+                    let Some(person) = Person::new(profile) else { return };
+                    let first = person.run("echo ${EACH:+set}; pwd");
+                    person.settle();
+                    assert_eq!(person.run("echo ${EACH:+set}; pwd"), first, "{profile}");
+                    assert!(first.2);
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn no_value_of_the_environment_is_in_a_file_or_on_the_command_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("c.sh");
+        let mut env = env(&[]);
+        let state = format!("export SECRET={}很\n", "hidden".repeat(20_000)); // more than one variable can hold
+        let shell = prepare_for(Path::new("bash"), "true", dir.path(), &mut env, &script, true, Some(&state)).unwrap();
+        assert!(!shell.command.get_args().any(|arg| arg.to_string_lossy().contains("hidden")));
+        for file in std::fs::read_dir(dir.path()).unwrap() {
+            assert!(!std::fs::read_to_string(file.unwrap().path()).unwrap().contains("hidden"));
+        }
+        assert!(env.values().all(|value| value.len() <= 32_767));
     }
 }
