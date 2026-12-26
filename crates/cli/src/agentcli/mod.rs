@@ -7,6 +7,7 @@
 //! never passes a flag that skips its approvals or its sandbox.
 
 mod events;
+mod progress;
 mod run;
 
 pub use events::Usage;
