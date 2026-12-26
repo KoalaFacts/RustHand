@@ -40,6 +40,14 @@ impl Tree {
         Ok(Tree { child, group: Killer(Arc::new(Mutex::new(Some(group)))) })
     }
 
+    /// Start a command that only this process has a use for. On Windows it ends with this process, however that ends:
+    /// it would hold this program's output and the folder it runs in.
+    pub fn spawn_helper(mut command: Command) -> io::Result<Tree> {
+        let _starting = starting();
+        let (child, group) = os::spawn_helper(&mut command)?;
+        Ok(Tree { child, group: Killer(Arc::new(Mutex::new(Some(group)))) })
+    }
+
     pub fn killer(&self) -> Killer {
         self.group.clone()
     }
@@ -50,7 +58,9 @@ impl Tree {
         let mut group = self.group.lock();
         let status = self.child.try_wait()?;
         if status.is_some() {
-            *group = None;
+            if let Some(group) = group.take() {
+                group.release();
+            }
         }
         Ok(status)
     }
@@ -129,6 +139,8 @@ mod os {
         pub fn kill(&self) {
             let _ = kill_process_group(self.0, Signal::KILL);
         }
+
+        pub fn release(self) {}
     }
 
     pub fn spawn(command: &mut Command) -> io::Result<(Child, Group)> {
@@ -142,6 +154,10 @@ mod os {
         let child = command.spawn()?;
         let pid = Pid::from_child(&child);
         Ok((child, Group(pid)))
+    }
+
+    pub fn spawn_helper(command: &mut Command) -> io::Result<(Child, Group)> {
+        spawn(command)
     }
 
     pub fn spawn_detached(command: &mut Command) -> io::Result<Child> {
@@ -161,7 +177,10 @@ mod os {
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
     };
-    use windows_sys::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW, TerminateJobObject};
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
+        TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
     use windows_sys::Win32::System::Threading::{
         OpenThread, ResumeThread, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED, DETACHED_PROCESS,
         THREAD_SUSPEND_RESUME,
@@ -173,6 +192,31 @@ mod os {
         pub fn kill(&self) {
             // SAFETY: the job handle is owned by self and open.
             unsafe { TerminateJobObject(self.0.as_raw_handle() as HANDLE, 1) };
+        }
+
+        /// Leave alone what still runs in it.
+        pub fn release(self) {
+            let _ = self.limit(0);
+        }
+
+        fn limit(&self, flags: JOB_OBJECT_LIMIT) -> io::Result<()> {
+            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            limits.BasicLimitInformation.LimitFlags = flags;
+            let size = size_of_val(&limits) as u32;
+            // SAFETY: the job handle is owned by self and open; the pointer and the size are those of `limits`.
+            let set = unsafe {
+                SetInformationJobObject(
+                    self.0.as_raw_handle() as HANDLE,
+                    JobObjectExtendedLimitInformation,
+                    (&raw const limits).cast(),
+                    size,
+                )
+            };
+            if set == 0 {
+                Err(io::Error::last_os_error())
+            } else {
+                Ok(())
+            }
         }
     }
 
@@ -201,6 +245,25 @@ mod os {
             return Err(e);
         }
         Ok((child, Group(job)))
+    }
+
+    /// The job ends with its last handle, which this process has. The command is not suspended first: should this
+    /// process end right here, one that nobody resumes would stay for ever.
+    pub fn spawn_helper(command: &mut Command) -> io::Result<(Child, Group)> {
+        // SAFETY: no attributes and no name; the result is checked.
+        let group = Group(owned(unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) })?);
+        group.limit(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)?;
+        let mut child = command.creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW).spawn()?;
+        // SAFETY: both handles are open for the length of the call.
+        let assigned =
+            unsafe { AssignProcessToJobObject(group.0.as_raw_handle() as HANDLE, child.as_raw_handle() as HANDLE) };
+        if assigned == 0 {
+            let e = io::Error::last_os_error();
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(e);
+        }
+        Ok((child, group))
     }
 
     pub fn spawn_detached(command: &mut Command) -> io::Result<Child> {
@@ -325,6 +388,43 @@ mod tests {
         }
         std::thread::sleep(Duration::from_millis(400));
         exit(0);
+    }
+
+    /// Not a test: this program run again, to end without [`exit`] while a helper runs.
+    #[cfg(windows)]
+    #[test]
+    fn ends_while_a_helper_runs() {
+        if std::env::var_os("RUSTHAND_TEST_EXIT").is_some() {
+            let _helper = Tree::spawn_helper(sleeper()).unwrap();
+            std::process::exit(0);
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_helper_ends_with_the_program_but_what_it_left_running_stays_when_it_ended_first() {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command.args(["--exact", "proc::tests::ends_while_a_helper_runs"]).env("RUSTHAND_TEST_EXIT", "1");
+        command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+        let start = Instant::now();
+        assert!(command.output().unwrap().status.success()); // read until nobody holds the pipe
+        assert!(start.elapsed() < Duration::from_secs(20));
+
+        let dir = tempfile::tempdir().unwrap();
+        let (first, second) = (dir.path().join("first.cmd"), dir.path().join("second.cmd"));
+        std::fs::write(&first, "@start /b cmd /c .\\second.cmd\r\n").unwrap();
+        std::fs::write(&second, "@ping -n 3 127.0.0.1 >nul\r\n@echo done>mark\r\n").unwrap();
+        let mut command = shell("", ".\\first.cmd");
+        command.current_dir(dir.path());
+        let mut tree = Tree::spawn_helper(command).unwrap();
+        assert!(tree.wait(None).unwrap().unwrap().success());
+        drop(tree);
+        let mark = dir.path().join("mark");
+        assert!(!mark.exists());
+        while !mark.exists() && start.elapsed() < Duration::from_secs(60) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(mark.exists());
     }
 
     /// On Windows a command starts suspended: one that nobody resumes stays for ever, and holds this process's output.
