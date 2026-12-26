@@ -196,6 +196,97 @@ fn codex_is_told_its_thread_and_counts_from_its_start() {
     assert!(p.read("args-2.txt").starts_with("exec resume --json ") && p.read("args-2.txt").ends_with(" 01a2-b -"));
 }
 
+/// The last line of a run with `--json`.
+fn told(p: &Place, args: &[&str]) -> Value {
+    let (_, out, err) = p.run(&[args, &["--json"]].concat());
+    serde_json::from_str(out.lines().last().unwrap_or_else(|| panic!("{err}"))).unwrap()
+}
+
+/// Input, cached, written and output tokens, and the cost as it is shown.
+fn counts(from: &Value) -> ([i64; 4], String) {
+    let keys = ["input_tokens", "cached_tokens", "cache_write_tokens", "output_tokens"];
+    (keys.map(|key| from[key].as_i64().unwrap_or(0)), format!("{:.2}", from["cost_usd"].as_f64().unwrap_or(0.0)))
+}
+
+#[test]
+fn several_results_of_claude_code_are_one_turn_and_nothing_is_counted_twice() {
+    // what a real run and the next one in its session printed: `usage` is a segment's, the rest the session's so far
+    let segments = [
+        ([54, 5545767, 273706, 92350], 5.1460174),
+        ([6, 547826, 3297, 528], 5.2925426),
+        ([8, 836980, 8324, 3224], 5.5910426),
+        ([6, 571180, 1636, 586], 5.7301106),
+        ([6, 574363, 2944, 1723], 5.9030192),
+        ([16, 2117479, 23937, 16104], 6.8401550),
+        ([6, 628091, 3475, 1452], 7.0226372),
+    ];
+    let mut all = [0; 4];
+    let mut lines = segments.map(|(n, cost): ([i64; 4], f64)| {
+        all = std::array::from_fn(|i| all[i] + n[i]);
+        claude_result(json!({"result": format!("At {cost}."), "total_cost_usd": cost,
+            "usage": {"input_tokens": n[0], "cache_read_input_tokens": n[1], "cache_creation_input_tokens": n[2],
+                "output_tokens": n[3]},
+            "modelUsage": {"some-model": {"inputTokens": all[0], "cacheReadInputTokens": all[1],
+                "cacheCreationInputTokens": all[2], "outputTokens": all[3]}}}))
+    });
+    lines[0]["permission_denials"] = json!([{"tool_name": "Write", "tool_use_id": "t1", "tool_input": {}}]);
+    let p = Place::new("claude");
+    p.prints(1, &lines[..5]);
+    p.prints(2, &lines[5..]);
+    let first = told(&p, &["--provider", "claude-code", "-p", "go"]);
+    assert_eq!(counts(&first["usage"]), ([8366103, 8076116, 289907, 98411], "5.90".into()));
+    assert_eq!(
+        (&first["status"], &first["summary"], &first["denied"]),
+        (&json!("done"), &json!("At 5.9030192."), &json!(["Write"]))
+    );
+    let second = told(&p, &["-c", "-p", "more"]);
+    assert_eq!(counts(&second["usage"]), ([2773004, 2745570, 27412, 17556], "1.12".into()));
+    let meta = info(&p.session()).unwrap().meta;
+    assert_eq!(counts(&meta), ([11139107, 10821686, 317319, 115967], "7.02".into()));
+}
+
+#[test]
+fn a_result_of_claude_code_without_totals_loses_nothing() {
+    let model = |output: i64| json!({"inputTokens": 1, "cacheReadInputTokens": 10, "cacheCreationInputTokens": 100, "outputTokens": output});
+    let crashed = json!({"subtype": "error_during_execution", "is_error": true, "total_cost_usd": 0, "modelUsage": {},
+        "usage": {"input_tokens": 0, "output_tokens": 0}});
+    let p = Place::new("claude");
+    // the second model is a sub-agent's, which `usage` leaves out
+    p.prints(1, &[claude_result(json!({"modelUsage": {"a": model(7), "b": model(20)}})), claude_result(crashed)]);
+    p.prints(2, &[claude_result(json!({"modelUsage": {"a": model(9), "b": model(20)}, "total_cost_usd": 0.75}))]);
+    let first = told(&p, &["--provider", "claude-code", "-p", "go"]);
+    assert_eq!((counts(&first["usage"]), &first["status"]), (([222, 20, 200, 27], "0.25".into()), &json!("error")));
+    assert_eq!(counts(&told(&p, &["-c", "-p", "more"])["usage"]), ([0, 0, 0, 2], "0.50".into()));
+
+    // an older version gives no `modelUsage`: its segments are added up, its cost is not
+    let p = Place::new("claude");
+    p.prints(1, &[claude_result(json!({})), claude_result(json!({"total_cost_usd": 0.75}))]);
+    let only = told(&p, &["--provider", "claude-code", "-p", "go"]);
+    assert_eq!(counts(&only["usage"]), ([2204, 2000, 200, 14], "0.75".into()));
+}
+
+#[test]
+fn several_turns_of_codex_in_one_run_are_added_up() {
+    let used = |input: i64, output: i64| {
+        json!({"type": "turn.completed", "usage": {"input_tokens": input, "cached_input_tokens": 10,
+            "cache_write_input_tokens": 0, "output_tokens": output}})
+    };
+    let p = Place::new("codex");
+    let thread = json!({"type": "thread.started", "thread_id": "01a2-b"});
+    // the first is the thread's total so far, a later one of the same run only what came on top
+    p.prints(1, &[thread.clone(), used(100, 5), used(40, 3)]);
+    p.prints(2, &[thread, used(250, 9), used(30, 2)]);
+    let first = told(&p, &["--provider", "codex", "-p", "go"]);
+    assert_eq!(counts(&first["usage"]).0, [140, 20, 0, 8]);
+    let second = told(&p, &["-c", "-p", "more"]);
+    assert_eq!((&second["usage"]["input_tokens"], &second["usage"]["output_tokens"]), (&json!(140), &json!(3)));
+    let meta = info(&p.session()).unwrap().meta;
+    assert_eq!(
+        (&meta["input_tokens"], &meta["output_tokens"], &meta["cost_known"]),
+        (&json!(280), &json!(11), &json!(false))
+    );
+}
+
 #[test]
 fn what_a_program_denied_is_told_though_it_ends_without_an_error() {
     let p = Place::new("agy");

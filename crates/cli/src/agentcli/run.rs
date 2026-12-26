@@ -81,6 +81,7 @@ pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> 
         said: String::new(),
         last: String::new(),
         end: None,
+        used: Usage::default(),
         denied: Vec::new(),
         warning: None,
         minor: 0,
@@ -146,7 +147,10 @@ struct Show<'a> {
     said: String,
     /// Its last whole message.
     last: String,
-    end: Option<(bool, Option<String>, Option<String>, Usage)>,
+    /// How the last of its results ended: there can be several, as it goes on when something in the background is done.
+    end: Option<(bool, Option<String>, Option<String>)>,
+    /// What all of them say was used for this message.
+    used: Usage,
     denied: Vec<Denial>,
     warning: Option<String>,
     minor: usize,
@@ -228,9 +232,45 @@ impl Show<'_> {
                 self.agent.link.journal("cli_notice", json!({ "text": text }))?;
                 self.minor += 1;
             }
-            Event::End { ok, reply, error, usage } => self.end = Some((ok, reply, error, usage)),
+            Event::End { ok, reply, error, usage, total } => {
+                self.account(&usage, total);
+                self.end = Some((ok, reply, error));
+            }
         }
         Ok(())
+    }
+
+    /// Add what a result tells to the session's counters and to what this message used. Of a total only what the
+    /// counters do not have yet is new, so nothing is counted twice, and a total of zero after a crash takes nothing away.
+    fn account(&mut self, told: &Usage, total: bool) {
+        let agent = &mut *self.agent;
+        let cost = agent.meta["cost_usd"].as_f64();
+        // Codex gives its thread's total once in a run, then only what came on top
+        let more = self.cli.kind == Kind::Codex && self.used.input.is_some();
+        let before = match total && !more {
+            true => Usage {
+                input: agent.meta["input_tokens"].as_i64(),
+                cached: agent.meta["cached_tokens"].as_i64(),
+                written: agent.meta["cache_write_tokens"].as_i64(),
+                output: agent.meta["output_tokens"].as_i64(),
+                cost,
+            },
+            false => Usage { cost, ..Usage::default() },
+        };
+        let usage = told.since(&before);
+        for (key, n) in [
+            ("input_tokens", usage.input),
+            ("cached_tokens", usage.cached),
+            ("cache_write_tokens", usage.written),
+            ("output_tokens", usage.output),
+        ] {
+            agent.meta[key] = (agent.count(key) + n.unwrap_or(0)).into();
+        }
+        if let Some(more) = usage.cost {
+            agent.meta["cost_usd"] = (cost.unwrap_or(0.0) + more).into();
+        }
+        self.used.add(&usage);
+        agent.meta["cost_known"] = self.used.cost.is_some().into();
     }
 
     /// Write down what the model said before something else happens.
@@ -321,7 +361,10 @@ impl Show<'_> {
         if let (false, Some((true, Some(reply), ..))) = (shown, &self.end) {
             self.agent.link.journal("assistant", json!({ "text": reply }))?; // told of nowhere else
         }
-        let (ended, reply, error, total) = self.end.take().unwrap_or_default();
+        if self.end.is_none() {
+            self.agent.meta["cost_known"] = false.into();
+        }
+        let (ended, reply, error) = self.end.take().unwrap_or_default();
         if self.minor > 0 {
             let text =
                 format!("{} gave {} warnings about its own set-up (`log` in the session)", self.cli.label, self.minor);
@@ -342,44 +385,14 @@ impl Show<'_> {
             let part = json!({"type": "output_text", "text": summary});
             agent.items.push(json!({"type": "message", "role": "assistant", "content": [part]}));
         }
-        let usage = account(self.cli.kind, agent, &total);
         let status = if ok { "replied" } else { "error" };
         agent.link.journal("turn_end", json!({"status": status, "summary": if ok { "" } else { &summary }}))?;
         agent.meta["status"] = if ok { "idle" } else { "error" }.into();
         agent.meta["finish_summary"] = if ok { Value::Null } else { summary.as_str().into() };
         agent.save_transcript(true)?;
         agent.save_meta()?;
-        Ok(Ended { ok, summary, usage, denied: self.denied.into_iter().map(|d| d.line).collect(), shown })
+        Ok(Ended { ok, summary, usage: self.used, denied: self.denied.into_iter().map(|d| d.line).collect(), shown })
     }
-}
-
-/// Add what this message used to the session's counters, and return it. Codex and Antigravity count from the start of
-/// their session, and Claude Code does so for the cost alone.
-fn account(kind: Kind, agent: &mut Agent, total: &Usage) -> Usage {
-    let before = match kind {
-        Kind::ClaudeCode => Usage { cost: agent.meta["cost_usd"].as_f64(), ..Usage::default() },
-        Kind::Codex | Kind::Antigravity => Usage {
-            input: agent.meta["input_tokens"].as_i64(),
-            cached: agent.meta["cached_tokens"].as_i64(),
-            written: agent.meta["cache_write_tokens"].as_i64(),
-            output: agent.meta["output_tokens"].as_i64(),
-            cost: None,
-        },
-    };
-    let usage = total.since(&before);
-    for (key, n) in [
-        ("input_tokens", usage.input),
-        ("cached_tokens", usage.cached),
-        ("cache_write_tokens", usage.written),
-        ("output_tokens", usage.output),
-    ] {
-        agent.meta[key] = (agent.count(key) + n.unwrap_or(0)).into();
-    }
-    agent.meta["cost_known"] = usage.cost.is_some().into();
-    if let Some(cost) = usage.cost {
-        agent.meta["cost_usd"] = (before.cost.unwrap_or(0.0) + cost).into();
-    }
-    usage
 }
 
 fn first_line(text: &str) -> &str {
