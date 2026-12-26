@@ -48,10 +48,13 @@ pub enum Event {
         reply: Option<String>,
         error: Option<String>,
         usage: Usage,
+        /// The tokens are those of the program's session so far, not only what came since the last `End`. The cost
+        /// always is.
+        total: bool,
     },
 }
 
-/// What a run used, as far as the program says.
+/// What was used, as far as the program says.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Usage {
     /// All input tokens, cached ones included.
@@ -74,6 +77,15 @@ impl Usage {
             output: less(self.output, before.output),
             cost: self.cost.map(|c| (c - before.cost.unwrap_or(0.0)).max(0.0)),
         }
+    }
+
+    pub fn add(&mut self, more: &Usage) {
+        let sum = |a: Option<i64>, b: Option<i64>| a.map_or(b, |a| Some(a + b.unwrap_or(0)));
+        self.input = sum(self.input, more.input);
+        self.cached = sum(self.cached, more.cached);
+        self.written = sum(self.written, more.written);
+        self.output = sum(self.output, more.output);
+        self.cost = self.cost.map_or(more.cost, |c| Some(c + more.cost.unwrap_or(0.0)));
     }
 }
 
@@ -156,12 +168,17 @@ fn claude(line: &Value) -> Vec<Event> {
                 args: d["tool_input"].clone(),
                 why: String::new(),
             }));
-            let used = &line["usage"];
-            let (fresh, cached, written) = (
-                used["input_tokens"].as_i64(),
-                used["cache_read_input_tokens"].as_i64(),
-                used["cache_creation_input_tokens"].as_i64(),
-            );
+            // by model, for the whole session and with its sub-agents, as the cost is; `usage` has neither. An older
+            // version does not give it, and after a crash it can be empty or zero.
+            let models = line["modelUsage"].as_object();
+            let all = ["inputTokens", "cacheReadInputTokens", "cacheCreationInputTokens", "outputTokens"]
+                .map(|key| models.into_iter().flatten().filter_map(|(_, used)| used[key].as_i64()).sum::<i64>());
+            let total = all.iter().any(|n| *n > 0);
+            let [fresh, cached, written, output] = match total {
+                true => all.map(Some),
+                false => ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"]
+                    .map(|key| line["usage"][key].as_i64()),
+            };
             // a failed call still says "success"
             let ok = line["subtype"] == "success" && line["is_error"] != true;
             let said = filled(&line["result"]);
@@ -175,9 +192,10 @@ fn claude(line: &Value) -> Vec<Event> {
                     input: fresh.map(|n| n + cached.unwrap_or(0) + written.unwrap_or(0)),
                     cached,
                     written,
-                    output: used["output_tokens"].as_i64(),
+                    output,
                     cost: line["total_cost_usd"].as_f64(),
                 },
+                total,
             });
             out
         }
@@ -199,11 +217,12 @@ fn codex(line: &Value) -> Vec<Event> {
                 output: used["output_tokens"].as_i64(),
                 cost: None,
             };
-            vec![Event::End { ok: true, reply: None, error: None, usage }]
+            // of a run's first one; `run` knows which that is
+            vec![Event::End { ok: true, reply: None, error: None, usage, total: true }]
         }
         "turn.failed" => {
             let error = filled(&line["error"]["message"]).unwrap_or("the turn failed".into());
-            vec![Event::End { ok: false, reply: None, error: Some(error), usage: Usage::default() }]
+            vec![Event::End { ok: false, reply: None, error: Some(error), usage: Usage::default(), total: false }]
         }
         // also told of a connection that is then made again
         "error" => filled(&line["message"]).map(Event::Warning).into_iter().collect(),
@@ -304,6 +323,7 @@ fn antigravity(line: &Value) -> Vec<Event> {
                     output: used["output_tokens"].as_i64(),
                     cost: None,
                 },
+                total: true,
             };
             // named without the step; those told of before are known by their tool
             let denied = result["denied_actions"].as_array().into_iter().flatten().map(|d| Event::Denied {
