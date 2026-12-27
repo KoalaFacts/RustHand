@@ -1,6 +1,7 @@
 //! One message to a program, and what it does until it answers.
 
-use super::events::{self, Event, Usage};
+use super::events::{self, Event, Task, Usage};
+use super::progress::{progress, Doing};
 use super::{AgentCli, Kind, Turn};
 use rusthand_runtime::agent::{Agent, RunError};
 use rusthand_runtime::errors::CallError;
@@ -21,6 +22,8 @@ use std::time::{Duration, Instant};
 const AFTER_EXIT: Duration = Duration::from_secs(2);
 /// A tool's output as an observer gets it; all of it is in the session.
 const SHOWN_OUTPUT: usize = 40_000;
+/// How often the program is looked after, and a display told what it is doing.
+const TICK: Duration = Duration::from_millis(100);
 
 /// How a message was answered.
 #[derive(Clone, Debug)]
@@ -85,6 +88,10 @@ pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> 
         denied: Vec::new(),
         warning: None,
         minor: 0,
+        start: Instant::now(),
+        heard: None,
+        answered: false,
+        background: Vec::new(),
     };
     let read = show.read(&mut tree, &output);
     let status = match read {
@@ -154,13 +161,25 @@ struct Show<'a> {
     denied: Vec<Denial>,
     warning: Option<String>,
     minor: usize,
+    start: Instant,
+    /// When the program last printed a line, of whatever kind.
+    heard: Option<Instant>,
+    /// Its last result has come, and nothing of its model since.
+    answered: bool,
+    /// What it runs in the background, as it told last.
+    background: Vec<Task>,
 }
 
 impl Show<'_> {
     fn read(&mut self, tree: &mut Tree, output: &Receiver<String>) -> Result<(), CallError> {
         let mut ended: Option<Instant> = None;
+        let mut told = Instant::now();
         loop {
-            match output.recv_timeout(Duration::from_millis(100)) {
+            if told.elapsed() >= TICK {
+                told = Instant::now();
+                self.tell_progress();
+            }
+            match output.recv_timeout(TICK) {
                 Ok(line) => self.line(&line)?,
                 Err(RecvTimeoutError::Disconnected) => return Ok(()),
                 Err(RecvTimeoutError::Timeout) => {
@@ -173,7 +192,25 @@ impl Show<'_> {
         }
     }
 
+    /// For the displays only, which decide when to show it: the journal gets nothing of it.
+    fn tell_progress(&mut self) {
+        let doing = match () {
+            () if self.heard.is_none() => Doing::Starting,
+            () if !self.open.is_empty() => {
+                let task = |t: &Open| Task { what: shown(&t.name, &t.args), since: Some(t.since) };
+                Doing::Tools(self.open.iter().map(task).collect())
+            }
+            () if !self.answered => Doing::Thinking,
+            () if self.background.is_empty() => Doing::Answered,
+            () => Doing::Background(self.background.clone()),
+        };
+        let silent = self.heard.unwrap_or(self.start).elapsed().as_secs_f64();
+        let data = progress(self.cli, &doing, self.start.elapsed().as_secs_f64(), silent);
+        self.agent.link.observe("cli_progress", data);
+    }
+
     fn line(&mut self, line: &str) -> Result<(), CallError> {
+        self.heard = Some(Instant::now());
         let kept = writeln!(self.raw, "{line}");
         kept.map_err(|e| local_error("the program's output could not be kept", e))?;
         let Ok(data) = serde_json::from_str::<Value>(line) else { return Ok(()) };
@@ -189,6 +226,15 @@ impl Show<'_> {
 
     fn event(&mut self, event: Event) -> Result<(), CallError> {
         match event {
+            Event::End { .. } => self.answered = true,
+            Event::Text { .. } | Event::Reasoning(_) | Event::Thinking | Event::ToolStart { .. } => {
+                self.answered = false; // it goes on after a result
+            }
+            _ => {}
+        }
+        match event {
+            Event::Thinking => {}
+            Event::Background(tasks) => self.background = tasks,
             Event::Session(id) => {
                 // it goes on the next command line, so nothing else than an ID is taken
                 let plain = id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));

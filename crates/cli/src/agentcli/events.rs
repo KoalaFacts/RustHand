@@ -19,6 +19,10 @@ pub enum Event {
         whole: bool,
     },
     Reasoning(String),
+    /// The model is at work; there is nothing to show of it yet.
+    Thinking,
+    /// All that runs in the background now.
+    Background(Vec<Task>),
     ToolStart {
         id: String,
         name: String,
@@ -52,6 +56,14 @@ pub enum Event {
         /// always is.
         total: bool,
     },
+}
+
+/// A tool at work or a background task.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Task {
+    pub what: String,
+    /// Seconds since the epoch, when the program says so.
+    pub since: Option<f64>,
 }
 
 /// What was used, as far as the program says.
@@ -133,6 +145,14 @@ fn claude(line: &Value) -> Vec<Event> {
                 let why = filled(&line["error"]).unwrap_or("the service did not answer".into());
                 let (n, most) = (py_str(&line["attempt"]), py_str(&line["max_retries"]));
                 vec![Event::Warning(format!("retrying ({n}/{most}): {why}"))]
+            }
+            "thinking_tokens" => vec![Event::Thinking],
+            "background_tasks_changed" => {
+                let task = |task: &Value| Task {
+                    what: filled(&task["description"]).unwrap_or("a task".into()),
+                    since: task["start_time"].as_f64().map(|ms| ms / 1000.0),
+                };
+                vec![Event::Background(line["tasks"].as_array().into_iter().flatten().map(task).collect())]
             }
             _ => Vec::new(),
         },

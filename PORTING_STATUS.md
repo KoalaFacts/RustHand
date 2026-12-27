@@ -54,6 +54,10 @@ Phase 7: web interface, server side
   denials and use are shown (`ui/render`), Esc ends its process tree, what is typed meanwhile is the next turn, and
   commands about what the program does by itself say so; tests/cli_session.rs. On 2026-12-25 a turn and a follow-up
   worked with each of the three through ConPTY; tools, denials and Esc in this mode were only tried with scripts
+- `agentcli/progress`: what a program is doing (a tool, background tasks after a result, thinking) and when it last
+  printed a line of any kind, told to the displays ten times a second and never to the journal. `-p` shows it after 30
+  seconds without output and then every 60 (`headless::Silence`), `--json` as `progress` events; every `--json` event has
+  a `time`. The interactive session shows it under the activity line, the silence from 45 seconds on
 
 ## Next (first unticked box in PLAN.md section 5)
 - Phase 7: `server.rs`
@@ -97,6 +101,8 @@ Phase 7: web interface, server side
 - `agentcli`: Codex reports what its sandbox blocked only as a failed command, so RustHand cannot call that a denial.
   Codex refuses to work outside a Git repository (`--skip-git-repo-check` is not passed). Antigravity's `ERROR` step
   state and `denied_actions` are not in its documentation and may change.
+- `agentcli`: a heartbeat is known only of Claude Code (2.1.358) while a tool runs. For its thinking and its background
+  tasks, and for Codex and Antigravity, a long silence can be work or a hang; the line says that no heartbeat is known.
 - `agentcli` in the interactive session: an image goes by its path, so one from the clipboard is refused; /rewind brings
   back files only, because the program keeps its own conversation; /context, /fork, /mcp, /skills and /login do not
   apply; nobody can approve a tool while it runs, so what the program's own settings do not allow is denied.

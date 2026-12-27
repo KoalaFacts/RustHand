@@ -35,6 +35,8 @@ const FAILED_SHOWN: usize = 3;
 const TAIL_LINES: usize = 4;
 /// Seconds without a byte back before "Waiting for …".
 const WAIT_NOTE: f64 = 5.0;
+/// Seconds without a word from an agent program before that is shown: one that sends heartbeats does so every 30.
+const SILENT_NOTE: f64 = 45.0;
 /// The result of a command the person stopped, which never sent one.
 const STOPPED: &str = "[stopped]";
 
@@ -492,6 +494,8 @@ pub struct Renderer {
     placed: HashMap<String, usize>,
     /// How many are at work.
     open: usize,
+    /// What the program was last seen doing (`agentcli::progress`).
+    progress: Value,
     phase: Phase,
     since: f64,
     /// Something of this model call has come back.
@@ -523,6 +527,7 @@ impl Renderer {
             tools: None,
             placed: HashMap::new(),
             open: 0,
+            progress: Value::Null,
             phase: Phase::Thinking,
             since: 0.0,
             heard: false,
@@ -627,7 +632,7 @@ impl Renderer {
                 self.close_line();
                 self.in_reply = false;
                 (self.retrying, self.heard) = (None, false);
-                (self.phase, self.since) = (Phase::Thinking, now());
+                (self.phase, self.since, self.progress) = (Phase::Thinking, now(), Value::Null);
                 let (print, printed, streamed) = (self.log.next(), self.printed, self.streamed);
                 self.before = Some(Before { print, printed, streamed });
             }
@@ -643,6 +648,7 @@ impl Renderer {
             }
             "tool_end" if data["id"].is_string() => self.cli_tool_end(data),
             "denied" => self.cli_denied(data),
+            "cli_progress" => self.progress = data.clone(),
             "cli_notice" => self.notice(data["message"].as_str().unwrap_or_default(), Ink::Dim),
             "tool_start" => {
                 self.settle(true);
@@ -1144,6 +1150,9 @@ impl Renderer {
         if self.running.is_some() || self.open > 0 {
             return "Running".into();
         }
+        if self.progress["doing"] == "background" {
+            return "Waiting".into(); // the row under it says for what
+        }
         if let Some((why, at)) = &self.retrying {
             let left = (at - now()).ceil();
             return match left > 0.0 {
@@ -1201,6 +1210,12 @@ impl Renderer {
                 let tail = running.tail(TAIL_LINES);
                 rows.extend(tail.iter().map(|line| output_row(INDENT, line, Ink::Dim, &self.look(columns))));
             }
+        }
+        let busy = self.progress["tasks"].as_array().is_some_and(|tasks| !tasks.is_empty());
+        let silent = self.progress["silent_seconds"].as_f64().is_some_and(|silent| silent >= SILENT_NOTE);
+        for (_, key) in [(busy, "what"), (silent, "heard")].into_iter().filter(|(told, _)| *told) {
+            let said = fit(self.progress[key].as_str().unwrap_or_default(), columns.saturating_sub(5).max(12));
+            rows.push(vec![span(p.rule(), " │  "), span(p.dim(), said)]);
         }
         for (n, text) in turn.queued.iter().enumerate() {
             let first = plain_line(text.lines().next().unwrap_or_default());
@@ -1510,6 +1525,27 @@ mod tests {
         assert!(cut.ends_with("…  1m 15s") && !cut.contains("……") && width(&cut) <= 60, "{cut}");
         let stopping = Turn { stopping: true, ..turn(&[]) };
         assert!(plain(&r.activity(&stopping)[0]).starts_with(" ● Stopping…  1m 15s"));
+    }
+
+    #[test]
+    fn the_activity_line_names_what_an_agent_program_waits_for_and_its_silence() {
+        let mut r = renderer(80);
+        let turn = Turn { seconds: 75.0, stopping: false, queued: &[], later: true, columns: 80 };
+        r.event("model_call", &Value::Null);
+        let progress = |doing: &str, tasks: Value, silent: f64| {
+            json!({"doing": doing, "tasks": tasks, "silent_seconds": silent,
+                "what": "waiting for background tasks: Run the suites (12m 00s)", "heard": "last heard from X"})
+        };
+        r.event("cli_progress", &progress("thinking", json!([]), 31.0));
+        assert_eq!(plain_lines(&r.activity(&turn)), " ● Thinking…  1m 15s · esc to interrupt");
+        r.event("cli_progress", &progress("background", json!([{"what": "Run the suites"}]), 50.0));
+        assert_eq!(
+            plain_lines(&r.activity(&turn)),
+            " ● Waiting…  1m 15s · esc to interrupt\n │  waiting for background tasks: Run the suites (12m 00s)\n │  \
+             last heard from X"
+        );
+        r.event("model_call", &Value::Null);
+        assert_eq!(r.activity(&turn).len(), 1);
     }
 
     #[test]

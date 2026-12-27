@@ -241,7 +241,7 @@ impl Repl {
                 "stream" if data["event"] == "response.output_text.delta" => {
                     *said += data["data"]["delta"].as_str().unwrap_or_default();
                 }
-                "stream" | "log" => {}
+                "stream" | "log" | "cli_progress" => {}
                 _ => said.clear(), // another call, or the same one again
             }
             if kind != "log" {

@@ -3,6 +3,7 @@
 mod driver;
 
 use driver::{place, Place};
+use rusthand_app::export::journal;
 use rusthand_app::ui::repl::Start;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -168,8 +169,12 @@ fn a_turn_is_stopped_with_all_it_started_and_the_next_message_waits_for_it() {
     d.sees("Working on it."); // while it works, not once it is done
     assert!(!p.work.join("late-1").exists());
     d.sees("it reads this once it is done");
+    std::thread::sleep(Duration::from_millis(500)); // it is told several times what the program is doing
     d.send("\x1b");
     d.sees("Interrupted");
+    // what was read of the reply is kept all the same
+    let kept = journal(&p.session());
+    assert!(kept.iter().any(|e| e["kind"] == "assistant" && e["text"] == "Working on it."), "{kept:?}");
     std::thread::sleep(Duration::from_secs(6));
     assert!(!p.work.join("late-1").exists(), "it went on");
 

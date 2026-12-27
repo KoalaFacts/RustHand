@@ -3,7 +3,8 @@
 
 use rusthand_app::agentcli::{self, by_id};
 use rusthand_app::control::Controller;
-use rusthand_app::export::markdown;
+use rusthand_app::export::{journal, markdown};
+use rusthand_app::headless::{observer, Silence};
 use rusthand_app::session::{info, New};
 use rusthand_app::settings::{Config, Home};
 use rusthand_runtime::agent::{Agent, RunError};
@@ -11,20 +12,26 @@ use rusthand_runtime::errors::CallError;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
-/// Prints out-N.jsonl and err-N.txt at its Nth start, after writing down its arguments and its input.
+/// Prints out-N.jsonl and err-N.txt at its Nth start, after writing down its arguments and its input. Then it works for
+/// four seconds, with beat.jsonl after each or (`quiet`) without a word, and prints end.jsonl.
 #[cfg(windows)]
 const SCRIPT: &str = "@echo off\r\nset n=1\r\nif exist \"%~dp0args-1.txt\" set n=2\r\n\
 >\"%~dp0args-%n%.txt\" echo %*\r\n>\"%~dp0stdin-%n%.txt\" findstr \"^\"\r\n\
 if exist \"%~dp0err-%n%.txt\" type \"%~dp0err-%n%.txt\" 1>&2\r\ntype \"%~dp0out-%n%.jsonl\"\r\n\
+if exist \"%~dp0beat.jsonl\" for /l %%i in (1,1,4) do (ping -n 2 127.0.0.1 >nul& type \"%~dp0beat.jsonl\")\r\n\
+if exist \"%~dp0quiet\" ping -n 5 127.0.0.1 >nul\r\nif exist \"%~dp0end.jsonl\" type \"%~dp0end.jsonl\"\r\n\
 if exist \"%~dp0leave\" start /b ping -n 20 127.0.0.1\r\n\
 if exist \"%~dp0hang\" ping -n 30 127.0.0.1 >nul\r\nif exist \"%~dp0fail\" exit /b 3\r\nexit /b 0\r\n";
 #[cfg(not(windows))]
 const SCRIPT: &str = "#!/bin/sh\nd=$(dirname \"$0\"); n=1; [ -e \"$d/args-1.txt\" ] && n=2\n\
 echo \"$*\" > \"$d/args-$n.txt\"; cat > \"$d/stdin-$n.txt\"\n\
 [ -e \"$d/err-$n.txt\" ] && cat \"$d/err-$n.txt\" >&2\ncat \"$d/out-$n.jsonl\"\n\
+[ -e \"$d/beat.jsonl\" ] && for i in 1 2 3 4; do sleep 1; cat \"$d/beat.jsonl\"; done\n\
+[ -e \"$d/quiet\" ] && sleep 4\n[ -e \"$d/end.jsonl\" ] && cat \"$d/end.jsonl\"\n\
 [ -e \"$d/leave\" ] && sleep 20 &\n[ -e \"$d/hang\" ] && sleep 30\n[ -e \"$d/fail\" ] && exit 3\nexit 0\n";
 
 struct Place {
@@ -57,8 +64,27 @@ impl Place {
     }
 
     fn prints(&self, n: usize, lines: &[Value]) {
-        let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
-        self.write(&format!("out-{n}.jsonl"), &text);
+        self.write_lines(&format!("out-{n}.jsonl"), lines);
+    }
+
+    fn write_lines(&self, name: &str, lines: &[Value]) {
+        self.write(name, &lines.iter().map(|line| format!("{line}\n")).collect::<String>());
+    }
+
+    /// What `-p` prints of a turn while it lasts, and the answer. A silence is spoken of as `silence` says.
+    fn watched(&self, provider: &str, json: bool, silence: Silence) -> (Vec<String>, String) {
+        let set = Config::from_iter([("provider".to_string(), json!(provider))]);
+        let dir = self.home.create(New { cwd: Some(&self.work), overrides: set, ..New::default() }).unwrap();
+        let mut agent = Agent::new(&dir).unwrap();
+        agent.load_config().unwrap();
+        let lines = Arc::new(Mutex::new(Vec::new()));
+        let into = lines.clone();
+        agent.link.observer = Some(observer(json, silence, move |line| into.lock().unwrap().push(line.to_string())));
+        let cli = by_id(provider).unwrap();
+        let ended = agentcli::run(cli, &self.script(cli.program), &mut agent, "go").unwrap();
+        assert!(ended.ok, "{}", ended.summary);
+        let lines = lines.lock().unwrap().clone();
+        (lines, ended.summary)
     }
 
     fn write(&self, name: &str, text: &str) {
@@ -191,6 +217,8 @@ fn codex_is_told_its_thread_and_counts_from_its_start() {
     assert_eq!(p.read("args-1.txt").replace('"', ""), "exec --json --config=model_reasoning_effort=low -");
     let events = p.run(&["-c", "-p", "more", "--json"]).1;
     let events: Vec<Value> = events.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let timed = |e: &Value| e["time"].as_str().is_some_and(|t| t.len() == 20 && &t[10..11] == "T" && t.ends_with('Z'));
+    assert!(events.len() == 2 && events.iter().all(timed), "{events:?}");
     let last = events.last().unwrap();
     assert_eq!((&last["status"], &last["usage"]["input_tokens"]), (&json!("replied"), &json!(150)));
     assert!(p.read("args-2.txt").starts_with("exec resume --json ") && p.read("args-2.txt").ends_with(" 01a2-b -"));
@@ -381,6 +409,106 @@ fn a_program_that_leaves_something_running_does_not_hold_up_the_answer() {
     let start = Instant::now();
     let ended = agentcli::run(by_id("claude-code").unwrap(), &p.script("claude"), &mut agent, "go").unwrap();
     assert!(ended.ok && ended.summary == "Started it." && start.elapsed() < Duration::from_secs(12));
+}
+
+/// In the place of 30 and 60 seconds.
+fn soon() -> Silence {
+    Silence::new(Duration::from_secs(1), Duration::from_secs(1))
+}
+
+fn claude_begins() -> Value {
+    json!({"type": "system", "subtype": "init", "session_id": "c-1", "model": "some-model"})
+}
+
+/// A program that runs a command for four seconds.
+fn at_work() -> Place {
+    let p = Place::new("claude");
+    let tool = json!({"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "run suites"}});
+    p.prints(1, &[claude_begins(), claude_says(tool)]);
+    let given = json!({"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}});
+    let says = claude_says(json!({"type": "text", "text": "Done."}));
+    p.write_lines("end.jsonl", &[given, says, claude_result(json!({"result": "Done."}))]);
+    p
+}
+
+/// The events about a silence while the tool ran: on a busy computer one can also come while the script ends. And the last one's seconds of the turn and since the program's last line.
+fn silences(lines: &[String]) -> (Vec<Value>, f64, f64) {
+    let events = lines.iter().map(|line| serde_json::from_str::<Value>(line).unwrap());
+    let told: Vec<Value> = events.filter(|event| event["type"] == "progress" && event["doing"] == "tool").collect();
+    let last = told.last().unwrap_or_else(|| panic!("{lines:?}"));
+    let seconds = |key: &str| last[key].as_f64().unwrap();
+    let (turn, silent) = (seconds("turn_seconds"), seconds("silent_seconds"));
+    (told, turn, silent)
+}
+
+#[test]
+fn a_long_command_with_heartbeats_is_told_as_work() {
+    let p = at_work();
+    p.write_lines(
+        "beat.jsonl",
+        &[json!({"type": "tool_progress", "tool_use_id": "t1-heartbeat-0", "tool_name": "Bash",
+            "parent_tool_use_id": "t1", "elapsed_time_seconds": 30, "heartbeat": true})],
+    );
+    let (lines, answer) = p.watched("claude-code", true, soon());
+    let (told, turn, silent) = silences(&lines);
+    assert!(told.len() >= 2 && silent < turn / 2.0, "{told:?}");
+    let last = told.last().unwrap();
+    assert_eq!((&last["doing"], &last["tasks"][0]["what"]), (&json!("tool"), &json!("$ run suites")));
+    assert!(last["heartbeat"] == true && last["tasks"][0]["seconds"].as_f64().unwrap() > 1.0, "{last}");
+    assert_eq!(answer, "Done.");
+    let kinds: Vec<Value> = journal(&p.session()).iter().map(|entry| entry["kind"].clone()).collect();
+    assert_eq!(kinds, ["user", "tool_call", "tool_result", "assistant", "turn_end"]);
+}
+
+#[test]
+fn a_program_that_says_nothing_is_told_as_silent() {
+    let p = at_work();
+    p.write("quiet", "");
+    let (told, turn, silent) = silences(&p.watched("claude-code", true, soon()).0);
+    assert!(told.len() >= 2 && silent > turn / 2.0, "{told:?}");
+}
+
+#[test]
+fn silence_of_a_program_without_heartbeats_is_not_called_a_hang() {
+    let p = Place::new("codex");
+    let item = json!({"id": "i1", "type": "command_execution", "command": "run suites", "status": "in_progress"});
+    p.prints(1, &[json!({"type": "item.started", "item": item})]);
+    p.write("quiet", "");
+    p.write_lines("end.jsonl", &[json!({"type": "turn.completed", "usage": {}})]);
+    let lines = p.watched("codex", false, soon()).0;
+    let last = lines.iter().rfind(|line| line.contains("last heard") && line.contains("running")).unwrap();
+    assert!(last.starts_with("  … ") && last.contains("s: running $ run suites ("), "{lines:?}");
+    assert!(last.contains("last heard from Codex ") && last.contains("s ago (no heartbeat known for this) · "));
+    let clock = last.rsplit(' ').next().unwrap();
+    assert!(clock.len() == 8 && clock.matches(':').count() == 2, "{last}");
+}
+
+#[test]
+fn background_tasks_it_waits_for_after_a_result_are_named() {
+    let p = Place::new("claude");
+    let tasks = |tasks: Value| json!({"type": "system", "subtype": "background_tasks_changed", "tasks": tasks});
+    let since = (rusthand_runtime::util::now() * 1000.0) as i64 - 60_000;
+    let task =
+        json!({"task_id": "b1", "task_type": "local_bash", "description": "Run the suites", "start_time": since});
+    p.prints(1, &[claude_begins(), tasks(json!([task])), claude_result(json!({"result": "Started."}))]);
+    p.write("quiet", "");
+    let says = claude_says(json!({"type": "text", "text": "All pass."}));
+    p.write_lines("end.jsonl", &[tasks(json!([])), says, claude_result(json!({"result": "All pass."}))]);
+    let (lines, answer) = p.watched("claude-code", false, soon());
+    let last = lines.iter().rfind(|line| line.contains("waiting for")).unwrap_or_else(|| panic!("{lines:?}"));
+    assert!(last.contains("s: waiting for background tasks: Run the suites (1m "), "{lines:?}");
+    assert!(last.contains("last heard from Claude Code ") && answer == "All pass.", "{lines:?}");
+}
+
+#[test]
+fn a_quick_turn_says_nothing_of_silence() {
+    let p = at_work(); // without the four seconds
+    assert_eq!(p.watched("claude-code", false, Silence::default()).0, ["$ run suites"]);
+    std::fs::remove_file(p.bin.join("args-1.txt")).unwrap();
+    let lines = p.watched("claude-code", true, Silence::default()).0;
+    let kinds = lines.iter().map(|line| serde_json::from_str::<Value>(line).unwrap()["type"].clone());
+    assert_eq!(kinds.collect::<Vec<_>>(), ["tool_start", "tool_end", "text"]);
 }
 
 #[test]
