@@ -85,6 +85,7 @@ fn a_conversation_with_claude_code() {
         json!({"type": "user", "message": {"content": [
             {"type": "tool_result", "tool_use_id": id, "is_error": failed, "content": content}]}})
     };
+    let whole = p.work.join("a.txt").to_string_lossy().into_owned();
     prints(
         &p,
         "out-1.jsonl",
@@ -92,7 +93,7 @@ fn a_conversation_with_claude_code() {
             begins(),
             text("On **it**.\u{1b}[2J"),
             tool("t1", "Bash", json!({"command": "echo hi"})),
-            tool("t2", "Read", json!({"file_path": "a.txt"})),
+            tool("t2", "Read", json!({ "file_path": whole })),
             gives("t2", true, "File does not exist."),
             gives("t1", false, "hi there"),
             tool("t3", "Write", json!({"file_path": "x.txt"})),

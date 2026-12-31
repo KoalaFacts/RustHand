@@ -250,6 +250,7 @@ impl Repl {
         }));
         let workdir = agent.cfg["workdir"].as_str().filter(|d| !d.is_empty()).map_or(self.cwd.clone(), PathBuf::from);
         self.snaps = Some(Arc::new(Snapshots::new(&self.home, dir, &workdir)));
+        self.renderer.folder = workdir;
         self.renderer.server = cli.map_or_else(|| host_of(&agent.cfg["api_base"]), |cli| cli.label.into());
         self.control = agent.control.clone();
         self.agent = Some(agent);
