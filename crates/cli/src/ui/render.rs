@@ -498,6 +498,8 @@ pub struct Renderer {
     open: usize,
     /// What the program was last seen doing (`agentcli::progress`).
     progress: Value,
+    /// The files are being recorded for /undo: what comes next waits for it.
+    recording: bool,
     phase: Phase,
     since: f64,
     /// Something of this model call has come back.
@@ -531,6 +533,7 @@ impl Renderer {
             placed: HashMap::new(),
             open: 0,
             progress: Value::Null,
+            recording: false,
             phase: Phase::Thinking,
             since: 0.0,
             heard: false,
@@ -651,6 +654,7 @@ impl Renderer {
             }
             "tool_end" if data["id"].is_string() => self.cli_tool_end(data),
             "denied" => self.cli_denied(data),
+            "recording" => self.recording = data["on"] == true,
             "cli_progress" => self.progress = data.clone(),
             "cli_notice" => self.notice(data["message"].as_str().unwrap_or_default(), Ink::Dim),
             "tool_start" => {
@@ -1151,6 +1155,9 @@ impl Renderer {
     /// What the model is doing right now. A call tried again counts down to its next attempt and says why; a call nothing
     /// has come back for says it waits for the server: no model thinks without a byte.
     pub fn doing(&self) -> String {
+        if self.recording {
+            return "Recording the files".into();
+        }
         if self.running.is_some() || self.open > 0 {
             return "Running".into();
         }

@@ -67,9 +67,7 @@ pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> 
         return Err(CallError::Cancelled.into());
     }
     // its tools run without asking here first: the files are recorded before it starts
-    while agent.tools_gate.as_ref().is_some_and(|taken| !taken()) {
-        agent.control.sleep(0.05)?;
-    }
+    agent.wait_for_files()?;
     agent.tools_gate = None;
 
     let set = |key: &str| cfg[key].as_str().filter(|v| !v.is_empty());

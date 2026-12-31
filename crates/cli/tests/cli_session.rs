@@ -2,7 +2,7 @@
 
 mod driver;
 
-use driver::{place, Place};
+use driver::{place, Held, Place};
 use rusthand_app::export::journal;
 use rusthand_app::ui::repl::Start;
 use serde_json::{json, Value};
@@ -189,6 +189,23 @@ fn a_turn_is_stopped_with_all_it_started_and_the_next_message_waits_for_it() {
     assert!(second.contains("interrupted your previous turn") && second.ends_with("\n\nsecond"), "{second}");
     assert!(read(&p, "args-2.txt").contains("--resume=c-1"));
     assert_eq!(read(&p, "stdin-3.txt"), "third");
+    d.quit();
+}
+
+#[test]
+fn a_program_that_waits_for_the_files_is_not_said_to_be_waited_for() {
+    let p = with("claude-code");
+    prints(&p, "out-1.jsonl", &[begins(), text("One."), result("One.")]);
+    prints(&p, "out-2.jsonl", &[begins(), text("Two."), result("Two.")]);
+    let mut d = p.start();
+    d.turn("first");
+    let Held { closed, .. } = p.hold_git();
+    d.send("second\r");
+    let frame = d.sees("Recording the files…");
+    assert!(!frame.contains("to answer") && !p.work.join("args-2.txt").exists(), "{frame}");
+    std::fs::remove_file(&closed).unwrap();
+    let frame = d.until("the turn to end", |frame| frame.matches("Worked for").count() == 2);
+    assert!(frame.contains("Two.") && !frame.contains("Recording"), "{frame}");
     d.quit();
 }
 

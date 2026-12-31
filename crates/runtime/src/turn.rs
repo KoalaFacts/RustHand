@@ -279,6 +279,9 @@ impl Agent {
         self.add("tool_calls", 1);
         // whole: replay and traces need it
         self.link.journal("tool_call", json!({"tool": name, "args": dumps_unicode(&args)}))?;
+        if name == Some("bash") && refused.is_none() {
+            self.wait_for_files()?; // before the command is shown as running
+        }
         // output: where a bash command's output is being written, for a display to show it as it comes
         let output = (name == Some("bash") && refused.is_none()).then(|| self.out_path(k));
         let output = output.map(|p| p.to_string_lossy().into_owned());
