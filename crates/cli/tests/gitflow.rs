@@ -1,6 +1,9 @@
 //! The header's Git action and worktrees, with local repositories only. The GitHub CLI is never given to them: the one
 //! on this machine may be signed in.
 
+#[path = "../../runtime/tests/common/programs.rs"]
+mod programs;
+
 use rusthand_app::context::resolve;
 use rusthand_app::gitflow::{
     commit_all, create_pull_request, merge_back, new_worktree, push, quick_action, summary, web_url,
@@ -24,6 +27,7 @@ struct Place {
 
 /// A repository with one commit on main; `None` without git.
 fn repository() -> Option<Place> {
+    programs::start_fewer();
     if Command::new("git").arg("--version").output().is_err() {
         eprintln!("skipped: no git");
         return None;

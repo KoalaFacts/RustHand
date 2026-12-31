@@ -9,18 +9,22 @@ use common::{call, say};
 use rusthand_app::context::resolve;
 use rusthand_app::control::{history, Controller, Mode, Sent};
 use rusthand_app::settings::Home;
+use rusthand_runtime::proc::Tree;
 use rusthand_runtime::shell::find_bash;
 use rusthand_runtime::util::{read_json, FileLock};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{ChildStdin, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+/// Ends only a test that is broken: starting Git and bash takes seconds each on a busy Windows computer.
+const LONG: Duration = Duration::from_secs(120);
 
 struct Place {
     _dir: TempDir,
@@ -65,8 +69,8 @@ impl Place {
     }
 
     fn peer(&self) -> Peer {
-        let mut process = self.command().spawn().unwrap();
-        let stdout = process.stdout.take().unwrap();
+        let mut process = Tree::spawn(self.command()).unwrap();
+        let stdout = process.child.stdout.take().unwrap();
         let (sender, inbox) = channel();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
@@ -74,7 +78,7 @@ impl Place {
                 let _ = sender.send(serde_json::from_str(&line).unwrap_or_else(|_| json!({ "invalid_stdout": line })));
             }
         });
-        Peer { stdin: process.stdin.take(), process, inbox, seen: Vec::new(), n: 0 }
+        Peer { stdin: process.child.stdin.take(), process, inbox, seen: Vec::new(), n: 0 }
     }
 
     fn ready(&self) -> Peer {
@@ -86,7 +90,7 @@ impl Place {
 
 /// A client.
 struct Peer {
-    process: Child,
+    process: Tree,
     stdin: Option<ChildStdin>,
     inbox: Receiver<Value>,
     seen: Vec<Value>,
@@ -116,7 +120,7 @@ impl Peer {
     }
 
     fn until(&mut self, wanted: impl Fn(&Value) -> bool) -> Value {
-        let end = Instant::now() + Duration::from_secs(30);
+        let end = Instant::now() + LONG;
         loop {
             let left = end.saturating_duration_since(Instant::now());
             let message = self.inbox.recv_timeout(left).unwrap_or_else(|e| panic!("{e}; seen: {:?}", self.seen));
@@ -175,13 +179,13 @@ impl Peer {
         self.stdin = None;
         let end = Instant::now() + Duration::from_secs(15);
         let status = loop {
-            if let Some(status) = self.process.try_wait().unwrap() {
+            if let Some(status) = self.process.child.try_wait().unwrap() {
                 break status;
             }
             assert!(Instant::now() < end, "it did not stop when its input ended");
             std::thread::sleep(Duration::from_millis(10));
         };
-        let mut stderr = self.process.stderr.take().unwrap();
+        let mut stderr = self.process.child.stderr.take().unwrap();
         let (sender, said) = channel();
         std::thread::spawn(move || {
             let mut said = String::new();
@@ -192,10 +196,15 @@ impl Peer {
     }
 }
 
+/// A test that failed must leave nothing behind: a server that lives on holds the output of `cargo test` open.
 impl Drop for Peer {
     fn drop(&mut self) {
+        self.stdin = None;
+        if cfg!(unix) {
+            // what it starts is in process groups of its own there, which only it can end
+            let _ = self.process.wait(Some(Duration::from_secs(10)));
+        }
         let _ = self.process.kill();
-        let _ = self.process.wait();
     }
 }
 
@@ -421,7 +430,7 @@ fn hesitating(speaks: bool) -> (Server, Receiver<()>, Sender<()>) {
             "usage": {"input_tokens": 10, "output_tokens": 5}});
         let wait = || {
             let _ = sender.lock().unwrap().send(());
-            let _ = released.lock().unwrap().recv_timeout(Duration::from_secs(10));
+            let _ = released.lock().unwrap().recv_timeout(LONG);
         };
         if k == 0 && !speaks {
             wait();
@@ -446,7 +455,7 @@ fn a_model_that_streams_or_has_not_answered_yet_is_cancelled() {
         let mut peer = p.ready();
         let id = peer.new_session(&p.work, json!([]));
         let sent = peer.prompt(&id, "stream");
-        entered.recv_timeout(Duration::from_secs(20)).unwrap();
+        entered.recv_timeout(LONG).unwrap();
         if speaks {
             peer.until(|m| text_of(m) == "partial");
         }
@@ -568,7 +577,7 @@ fn a_controller_tells_what_a_turn_does_and_a_retry_starts_the_text_again() {
     }));
     assert!(ctl.fresh() && ctl.send(" ", Vec::new(), Mode::Steer).is_err());
     assert_eq!(ctl.send("hello", Vec::new(), Mode::Steer), Ok(Sent::Started));
-    idle.recv_timeout(Duration::from_secs(30)).unwrap();
+    idle.recv_timeout(LONG).unwrap();
     assert!(!ctl.fresh() && !ctl.busy());
     let told = told.lock().unwrap();
     let kinds: Vec<&str> = told.iter().filter_map(|event| event["type"].as_str()).collect();

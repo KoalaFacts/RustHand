@@ -1,5 +1,8 @@
 //! Checkpoints, /undo and rewinding, with real git repositories.
 
+#[path = "../../runtime/tests/common/programs.rs"]
+mod programs;
+
 use rusthand_app::context::resolve;
 use rusthand_app::settings::Home;
 use rusthand_app::snapshots::{SnapshotError, Snapshots};
@@ -21,6 +24,7 @@ struct Place {
 
 /// A folder holding `files`, and a session in it.
 fn place(files: &[(&str, &str)]) -> Place {
+    programs::start_fewer();
     let dir = tempfile::tempdir().unwrap();
     let (home, work) = (Home(dir.path().join("home")), dir.path().join("work"));
     std::fs::create_dir_all(&work).unwrap();

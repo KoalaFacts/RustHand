@@ -44,3 +44,11 @@ portable-pty.workspace = true
 sha1.workspace = true
 tempfile.workspace = true
 vt100.workspace = true
+
+# tests/common ends what a failed test left running
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }

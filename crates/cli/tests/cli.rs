@@ -17,7 +17,7 @@ use rusthand_runtime::errors::CallError;
 use rusthand_runtime::providers::{ANTHROPIC, CHAT};
 use rusthand_runtime::shell::find_bash;
 use rusthand_runtime::turn::STOPPED_LIMIT;
-use rusthand_runtime::util::{read_json, write_json};
+use rusthand_runtime::util::{read_json, shell_path, write_json};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::PathBuf;
@@ -141,6 +141,22 @@ fn a_task_runs_commands_and_edits_files() {
     let output =
         srv.bodies()[1]["input"].as_array().unwrap().iter().rev().find_map(|i| i["output"].as_str().map(String::from));
     assert!(output.unwrap().starts_with("hello\n[exit 0, "));
+}
+
+/// The one here with the real shell on Windows, where the other tests' commands do without the profile.
+#[test]
+fn a_command_starts_in_a_login_shell() {
+    let command = json!({"command": "echo \"from the $READ\""});
+    let srv = FakeResponses::new([vec![call("bash", 1, command)], vec![say("Said.")]]);
+    let mut p = Place::at(&srv.url);
+    p.env = vec![("RUSTHAND_BASH", String::new()), ("HOME", shell_path(&p.work))];
+    if find_bash().is_none() {
+        return eprintln!("skipped: no bash");
+    }
+    p.write(p.work.join(".bash_profile"), "export READ=profile\n");
+    let ran = p.run(&["-p", "say it"]);
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert!(srv.bodies()[1].to_string().contains("from the profile\\n[exit 0, "), "{}", srv.bodies()[1]);
 }
 
 #[test]

@@ -4,6 +4,7 @@
 
 pub mod auth;
 pub mod host;
+pub mod programs;
 pub mod providers;
 pub mod scripted;
 pub mod server;

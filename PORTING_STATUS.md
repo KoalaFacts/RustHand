@@ -80,8 +80,14 @@ Phase 7: web interface, server side
 - The interactive terminal passes `cargo test --test terminal` in ConPTY on real Windows (2026-12-25); Wine's shows
   nothing even for `echo`. Not yet tried by hand in Windows Terminal: a paste of several lines, the wheel and a drag,
   Alt-V with a screenshot, Ctrl-G.
-- Many tests start Git and bash and wait 20 to 30 seconds at most. On a Windows computer that is busy with other work
-  they can run out of time when several test programs run at once: run those that failed again, a few at a time.
+- Starting programs is what takes the tests' time on Windows. There `tests/common/programs.rs` lets their commands run
+  without the profile (a script in bash's place, through RUSTHAND_BASH), git start no `git maintenance`, and everything
+  a test program started end with it. The real login shell is tested in the runtime's `shell` and by
+  `a_command_starts_in_a_login_shell`. On Linux and macOS nothing of this is done: every command of a test runs the login
+  shell, and what a failed test left running is only ended where the test does it (tests/acp.rs).
+- `proc::Tree::spawn` on Windows lets the suspended process go with `NtResumeProcess`, which Microsoft does not document
+  but which every Windows since XP has, and Wine. Looking for its thread among all threads of the system took 0.16 to
+  0.32 s for each program, one program at a time (2026-12-31); now it takes 0.02 s.
 - `login`: when the first command has ended, four shells run in the background, one after the other: one without the
   profile, two login shells, one that is given the state. None can be saved: the two login shells show that the profile
   gives the same each time and in every session, the last that nothing is lost. A command that starts before they are

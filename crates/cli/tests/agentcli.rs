@@ -542,16 +542,18 @@ fn a_cancel_ends_the_program_and_keeps_its_session() {
     agent.load_config().unwrap();
     let (control, meta) = (agent.control.clone(), dir.join(".state").join("meta.json"));
     let start = Instant::now();
-    std::thread::spawn(move || {
-        while !std::fs::read_to_string(&meta).is_ok_and(|m| m.contains("c-9")) && start.elapsed().as_secs() < 15 {
+    let cancelled = std::thread::spawn(move || {
+        while !std::fs::read_to_string(&meta).is_ok_and(|m| m.contains("c-9")) && start.elapsed().as_secs() < 120 {
             std::thread::sleep(Duration::from_millis(20));
         }
+        let now = Instant::now();
         control.cancel();
         control.time_out(); // too late to be the reason
+        now
     });
     let ended = agentcli::run(by_id("claude-code").unwrap(), &p.script("claude"), &mut agent, "go");
     assert_eq!(ended.unwrap_err(), RunError::Stopped(CallError::Cancelled));
-    assert!(start.elapsed() < Duration::from_secs(20)); // the script itself takes 180
+    assert!(cancelled.join().unwrap().elapsed() < Duration::from_secs(20)); // the script itself takes 180
     assert_eq!(info(&dir).unwrap().meta["cli_session"], "c-9");
 }
 

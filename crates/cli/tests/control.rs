@@ -19,6 +19,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
+/// Ends only a test that is broken: starting Git and bash takes seconds each on a busy Windows computer.
+const LONG: Duration = Duration::from_secs(120);
+
 struct Driven {
     ctl: Arc<Controller>,
     home: Home,
@@ -51,7 +54,7 @@ fn driven(script: Vec<Output>) -> Driven {
 impl Driven {
     fn until(&mut self, kind: &str) -> Value {
         loop {
-            let event = self.events.recv_timeout(Duration::from_secs(30));
+            let event = self.events.recv_timeout(LONG);
             let event = event.unwrap_or_else(|e| panic!("no {kind}: {e}; {:?}", self.seen));
             self.seen.push(event.clone());
             if event["type"] == kind {
@@ -110,13 +113,11 @@ fn held(answer: Vec<Value>) -> (Output, Receiver<()>, Sender<()>) {
     let (sender, released) = (Mutex::new(sender), Mutex::new(released));
     let make = move |_: &Value| {
         let _ = sender.lock().unwrap().send(());
-        let _ = released.lock().unwrap().recv_timeout(Duration::from_secs(20));
+        let _ = released.lock().unwrap().recv_timeout(LONG);
         answer.clone()
     };
     (Output::Make(Box::new(make)), asked, release)
 }
-
-const LONG: Duration = Duration::from_secs(20);
 
 #[test]
 fn a_queued_message_waits_for_the_turn_and_a_steering_one_for_the_next_step() {

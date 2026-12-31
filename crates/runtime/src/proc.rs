@@ -171,19 +171,15 @@ mod os {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::os::windows::process::CommandExt;
     use windows_sys::Win32::Foundation::{
-        SetHandleInformation, ERROR_NO_MORE_FILES, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE,
+        RtlNtStatusToDosError, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, NTSTATUS,
     };
     use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
-    };
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
         TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
     use windows_sys::Win32::System::Threading::{
-        OpenThread, ResumeThread, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED, DETACHED_PROCESS,
-        THREAD_SUSPEND_RESUME,
+        CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED, DETACHED_PROCESS,
     };
 
     pub struct Group(OwnedHandle);
@@ -238,7 +234,7 @@ mod os {
         // SAFETY: both handles are open for the length of the call.
         let assigned =
             unsafe { AssignProcessToJobObject(job.as_raw_handle() as HANDLE, child.as_raw_handle() as HANDLE) };
-        let started = if assigned == 0 { Err(io::Error::last_os_error()) } else { resume(child.id()) };
+        let started = if assigned == 0 { Err(io::Error::last_os_error()) } else { resume(&child) };
         if let Err(e) = started {
             let _ = child.kill();
             let _ = child.wait();
@@ -275,36 +271,18 @@ mod os {
         command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP).spawn()
     }
 
-    /// Let a process that was created suspended run: resume its only thread. (std does not hand out its handle.)
-    fn resume(pid: u32) -> io::Result<()> {
-        // SAFETY: plain system calls on a snapshot handle that is owned here, with a correctly sized entry.
-        unsafe {
-            let snapshot = owned(CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0))?;
-            let handle = snapshot.as_raw_handle() as HANDLE;
-            let mut entry: THREADENTRY32 = std::mem::zeroed();
-            entry.dwSize = size_of::<THREADENTRY32>() as u32;
-            let mut found = false;
-            let mut more = Thread32First(handle, &mut entry);
-            while more != 0 {
-                if entry.th32OwnerProcessID == pid {
-                    let thread = owned(OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID))?;
-                    if ResumeThread(thread.as_raw_handle() as HANDLE) == u32::MAX {
-                        return Err(io::Error::last_os_error());
-                    }
-                    found = true;
-                }
-                entry.dwSize = size_of::<THREADENTRY32>() as u32;
-                more = Thread32Next(handle, &mut entry);
-            }
-            if found {
-                return Ok(());
-            }
-            let e = io::Error::last_os_error();
-            Err(if e.raw_os_error() == Some(ERROR_NO_MORE_FILES as i32) {
-                io::Error::other("the new process has no thread to resume")
-            } else {
-                e
-            })
+    #[link(name = "ntdll")]
+    extern "system" {
+        fn NtResumeProcess(process: HANDLE) -> NTSTATUS;
+    }
+
+    /// Let a process that was created suspended run. (std does not hand out its thread, and to look for that among
+    /// all threads of the system takes several times as long as to start git.)
+    fn resume(child: &Child) -> io::Result<()> {
+        // SAFETY: the handle is open for the length of the call; the second call only looks up a number.
+        match unsafe { NtResumeProcess(child.as_raw_handle() as HANDLE) } {
+            0.. => Ok(()),
+            status => Err(io::Error::from_raw_os_error(unsafe { RtlNtStatusToDosError(status) } as i32)),
         }
     }
 }
