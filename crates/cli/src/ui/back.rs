@@ -4,13 +4,12 @@ use super::ask::{ago, Pick, Picker};
 use super::repl::Repl;
 use super::rich::{Ink, Rich};
 use super::text::fit;
-use super::turn::records_in;
+use super::turn::{records_in, settled};
 use crate::export;
 use crate::session::Result;
 use crate::snapshots::{Change, SnapshotError};
 use rusthand_runtime::util::{clip, truthy, write_json};
 use serde_json::{json, Value};
-use std::time::Duration;
 
 const SHOWN: usize = 20;
 
@@ -56,11 +55,12 @@ pub(crate) fn cut_point(items: &[Value], record: Option<&Value>, text: &str, nth
 }
 
 impl Repl {
-    /// Wait for the checkpoint a turn has begun with.
-    pub(super) fn settle_checkpoint(&mut self) {
-        while self.checkpoint.as_ref().is_some_and(|done| !done()) {
-            std::thread::sleep(Duration::from_millis(10));
-        }
+    /// Wait for the checkpoint the last turn has begun with. False: the person stopped waiting, and nothing may go on
+    /// without it.
+    #[must_use]
+    pub(super) fn settle_checkpoint(&mut self) -> bool {
+        let Some(checkpoint) = self.checkpoint.clone().filter(|done| !done()) else { return true };
+        self.wait("Recording the files of your last message", None, move || settled(Some(&checkpoint))).is_some()
     }
 
     fn note(&mut self, text: String) -> Result<()> {
@@ -100,7 +100,9 @@ impl Repl {
     /// Esc Esc: to before one of the person's messages, with the conversation, the files or both. The message goes back
     /// into the input.
     pub(super) fn rewind(&mut self) -> Result<()> {
-        self.settle_checkpoint();
+        if !self.settle_checkpoint() {
+            return Ok(());
+        }
         let sent = |entry: &Value| entry["kind"] == "user" && !truthy(&entry["queued"]);
         let shown: Vec<String> = (export::timeline(&self.dir).iter().filter(|entry| sent(entry)))
             .map(|entry| entry["text"].as_str().unwrap_or_default().to_string())
@@ -241,7 +243,9 @@ impl Repl {
 
     pub(super) fn undo(&mut self) -> Result<()> {
         let Some(snaps) = self.snaps.clone() else { return Ok(()) };
-        self.settle_checkpoint();
+        if !self.settle_checkpoint() {
+            return Ok(());
+        }
         if let Some(why) = snaps.disabled() {
             self.say(&why, Ink::Warn);
             return Ok(());

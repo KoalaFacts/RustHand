@@ -76,7 +76,7 @@ pub fn run(mut agent: Agent, synced: Result<bool, CallError>, mut job: Job) -> E
     Ended { agent, outcome, seconds: start.elapsed().as_secs_f64(), changes, usage }
 }
 
-fn settled(checkpoint: Option<&Gate>) {
+pub fn settled(checkpoint: Option<&Gate>) {
     while checkpoint.is_some_and(|done| !done()) {
         std::thread::sleep(Duration::from_millis(10));
     }

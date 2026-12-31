@@ -12,6 +12,7 @@ use driver::{place, Place};
 use rusthand_app::ui::keys::Input;
 use rusthand_app::ui::repl::Start;
 use rusthand_runtime::shell::find_bash;
+use rusthand_runtime::util::shell_path;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
@@ -308,6 +309,55 @@ fn going_back_restores_the_conversation_and_the_files() {
     d.input_is("make a");
     d.turn("");
     assert!(!sent(&srv, 4).contains("made b") && sent(&srv, 4).contains("<context>"), "{}", sent(&srv, 4));
+    d.quit();
+}
+
+#[test]
+fn escape_ends_the_wait_for_the_files_and_nothing_is_undone() {
+    if find_bash().is_none() {
+        return eprintln!("skipped: no bash");
+    }
+    let run = |k, command: &str| vec![call("bash", k, json!({ "command": command }))];
+    let srv = FakeResponses::new([run(1, "echo one > a.txt"), vec![say("made a")], run(2, "echo two > b.txt")]);
+    let p = place(&srv.url);
+    let mut d = p.start();
+    d.turn("make a");
+    // from now on git cannot record a.txt while `closed` is there; it goes with the folder when the test fails
+    let closed = p.home.0.join("closed");
+    std::fs::write(&closed, "").unwrap();
+    let store = std::fs::read_dir(p.home.0.join("snapshots")).unwrap().next().unwrap().unwrap().path();
+    let filter = format!("while test -e '{}'; do sleep 0.1; done; cat", shell_path(&closed));
+    let mut git = std::process::Command::new("git");
+    git.arg(format!("--git-dir={}", store.display())).args(["config", "filter.slow.clean", &filter]);
+    assert!(git.status().unwrap().success());
+    let attributes = store.join("info").join("attributes");
+    let known = std::fs::read_to_string(&attributes).unwrap();
+    std::fs::write(&attributes, format!("{known}a.txt filter=slow\n")).unwrap();
+
+    d.send("make b\r");
+    d.sees("esc to interrupt");
+    d.send("\x1b");
+    d.sees("Interrupted");
+    let waiting = "Recording the files of your last message";
+    for keys in [&["/diff\r"][..], &["/fork\r"], &["\x1b", "\x1b"], &["/undo\r"]] {
+        keys.iter().for_each(|key| d.send(key));
+        d.sees(waiting);
+        d.send("\x1b");
+        let frame = d.until("the wait to end", |f| !f.contains(waiting));
+        let went_on = ["file changed", "Forked into", "Go back to before", "Undo these changes?", "No file changes"];
+        assert!(!went_on.iter().any(|said| frame.contains(said)), "{keys:?}: {frame}");
+        d.input_is("");
+    }
+    assert!(p.work.join("a.txt").is_file() && p.home.all_sessions().len() == 1);
+
+    std::fs::remove_file(&closed).unwrap();
+    d.send("/undo\r");
+    d.sees("No file changes since before “make b”.");
+    d.send("/undo\r");
+    d.sees("Undo these changes?");
+    d.send("\x1b[B\r");
+    d.sees("Undone: 1 file restored.");
+    assert!(!p.work.join("a.txt").exists());
     d.quit();
 }
 
