@@ -4,6 +4,7 @@ description = "Agent loop and model providers: a pure Rust port of microsoft/Fre
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 base64.workspace = true
