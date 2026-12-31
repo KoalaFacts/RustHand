@@ -24,6 +24,7 @@ regex.workspace = true
 rusthand-runtime.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+shlex.workspace = true
 unicode-width.workspace = true
 
 [target.'cfg(unix)'.dependencies]

@@ -343,6 +343,9 @@ pub fn markdown(dir: &Path) -> String {
                 match event["tool"].as_str() {
                     Some("bash") => {
                         add(&[&format!("{FENCE}console"), &format!("$ {}", py_or_empty(&args["command"]))]);
+                        if let Some(reported) = args["reported"].as_str() {
+                            add(&[&format!("(reported as: {reported})")]);
+                        }
                         console = true;
                     }
                     Some("apply_patch") => {
@@ -585,6 +588,9 @@ fn entry_html(e: &Value, cwd: &Path, images: &mut impl Iterator<Item = PathBuf>)
             let took = Some(&result["duration_s"]).filter(|d| !d.is_null()).map(|d| format!(" · {}s", py_str(d)));
             let lines = some_lines(&bash_output(e), MOST_OUTPUT_LINES);
             let mut body = format!("<pre class=\"out\"><code>$ {}</code></pre>", escape(&command));
+            if let Some(reported) = e["args"]["reported"].as_str() {
+                body += &format!("<pre class=\"out\">(reported as: {})</pre>", escape(reported));
+            }
             if !lines.is_empty() {
                 body += &format!("<pre class=\"out\">{}</pre>", escape(&lines.join("\n")));
             }
