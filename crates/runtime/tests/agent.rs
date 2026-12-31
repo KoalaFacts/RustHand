@@ -311,10 +311,17 @@ fn a_command_past_its_time_is_killed_with_everything_it_started() {
     let slow = call("bash", 1, json!({"command": "(sleep 30; echo late) & sleep 30; echo later", "timeout_s": 1}));
     let srv = FakeResponses::new([vec![slow], vec![say("ok")]]);
     let s = Session::new(&srv.url, json!({}));
+    let output = s.h.join("log").join("outputs").join("t001_c1.txt"); // made when the command is about to start
     let start = Instant::now();
+    let begun = std::thread::spawn(move || {
+        while !output.exists() && start.elapsed() < Duration::from_secs(120) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Instant::now()
+    });
     assert_eq!(s.agent().run(), Ok(0));
     assert_eq!(s.outputs(), ["[killed after 1s timeout]"]);
-    assert!(start.elapsed() < Duration::from_secs(15));
+    assert!(begun.join().unwrap().elapsed() < Duration::from_secs(15));
     assert_eq!(s.journal("tool_result")[0]["killed"], true);
 }
 
@@ -380,15 +387,16 @@ fn a_cancelled_turn_stops_its_command_and_leaves_a_valid_transcript() {
     agent.start().unwrap();
     let control = agent.control.clone();
     let output = s.h.join("log").join("outputs").join("t001_c1.txt");
-    std::thread::spawn(move || {
+    let cancelled = std::thread::spawn(move || {
         while !std::fs::read_to_string(&output).unwrap_or_default().contains("\nstarted\n") {
             std::thread::sleep(Duration::from_millis(10));
         }
+        let now = Instant::now();
         control.cancel();
+        now
     });
-    let start = Instant::now();
     assert_eq!(agent.submit("go", &[], true), Err(RunError::Stopped(CallError::Cancelled)));
-    assert!(start.elapsed() < Duration::from_secs(15));
+    assert!(cancelled.join().unwrap().elapsed() < Duration::from_secs(15));
     agent.interrupted().unwrap();
     assert!(s.outputs().iter().all(|o| o.contains("interrupted by the user")) && s.outputs().len() == 2);
     assert_eq!(agent.submit("go on", &[], true), Ok(("replied".into(), "back".into())));

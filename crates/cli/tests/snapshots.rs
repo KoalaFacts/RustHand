@@ -479,7 +479,7 @@ fn a_checkpoint_in_the_background_opens_its_gate_when_it_is_taken() {
     let snaps = Arc::new(session(&p.home, "s2", &p.work));
     let (send, got) = std::sync::mpsc::channel();
     let gate = snaps.checkpoint_in_background("turn", move |commit| send.send(commit).unwrap());
-    let commit = got.recv_timeout(Duration::from_secs(30)).unwrap().unwrap();
+    let commit = got.recv_timeout(Duration::from_secs(120)).unwrap().unwrap();
     let start = std::time::Instant::now();
     while !gate() {
         assert!(start.elapsed() < Duration::from_secs(5));
@@ -487,4 +487,29 @@ fn a_checkpoint_in_the_background_opens_its_gate_when_it_is_taken() {
     }
     assert_eq!(snaps.entries()[0].commit, commit);
     assert!(shell_path(&p.work).contains('/'));
+}
+
+/// `rusthand gc` tidies the store. The store is set up here so that a maintenance started by a commit leaves a file.
+#[test]
+fn a_checkpoint_starts_no_git_maintenance() {
+    if no_git() {
+        return;
+    }
+    let p = place(&[("a.txt", "a1")]);
+    p.snaps.checkpoint("turn 1").unwrap();
+    let store = std::fs::read_dir(p.home.0.join("snapshots")).unwrap().next().unwrap().unwrap().path();
+    for (name, value) in [
+        ("maintenance.auto", "true"),
+        ("maintenance.autoDetach", "false"),
+        ("maintenance.gc.enabled", "false"),
+        ("maintenance.commit-graph.enabled", "true"),
+        ("maintenance.commit-graph.auto", "-1"),
+    ] {
+        git(&store, &["config", name, value]);
+    }
+    let graph = store.join("objects").join("info").join("commit-graphs");
+    p.snaps.checkpoint("turn 2").unwrap();
+    assert!(!graph.exists());
+    git(&store, &["maintenance", "run", "--auto", "--quiet"]);
+    assert!(graph.exists(), "maintenance leaves no file here, so this test shows nothing");
 }

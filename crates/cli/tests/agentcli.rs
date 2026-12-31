@@ -426,9 +426,17 @@ fn a_program_that_leaves_something_running_does_not_hold_up_the_answer() {
     let dir = home.create(New { cwd: Some(&p.work), overrides: set, ..New::default() }).unwrap();
     let mut agent = Agent::new(&dir).unwrap();
     agent.load_config().unwrap();
+    let mark = p.bin.join("stdin-1.txt"); // the script runs once this is there
     let start = Instant::now();
+    let running = std::thread::spawn(move || {
+        while !mark.exists() && start.elapsed() < Duration::from_secs(120) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        Instant::now()
+    });
     let ended = agentcli::run(by_id("claude-code").unwrap(), &p.script("claude"), &mut agent, "go").unwrap();
-    assert!(ended.ok && ended.summary == "Started it." && start.elapsed() < Duration::from_secs(12));
+    let took = running.join().unwrap().elapsed();
+    assert!(ended.ok && ended.summary == "Started it." && took < Duration::from_secs(12), "{took:?}");
 }
 
 /// In the place of 30 and 60 seconds.

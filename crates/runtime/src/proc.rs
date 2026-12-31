@@ -314,8 +314,8 @@ mod tests {
 
     #[test]
     fn a_wait_ends_at_its_limit_and_the_tree_can_be_killed() {
-        let start = Instant::now();
         let mut tree = Tree::spawn(sleeper()).unwrap();
+        let start = Instant::now();
         assert!(tree.wait(Some(Duration::from_millis(60))).unwrap().is_none());
         assert!(start.elapsed() >= Duration::from_millis(60));
         let status = tree.kill().unwrap();
@@ -374,6 +374,7 @@ mod tests {
     fn ends_while_a_helper_runs() {
         if std::env::var_os("RUSTHAND_TEST_EXIT").is_some() {
             let _helper = Tree::spawn_helper(sleeper()).unwrap();
+            io::Write::write_all(&mut io::stderr(), b"!").unwrap(); // the helper runs
             std::process::exit(0);
         }
     }
@@ -384,8 +385,12 @@ mod tests {
         let mut command = Command::new(std::env::current_exe().unwrap());
         command.args(["--exact", "proc::tests::ends_while_a_helper_runs"]).env("RUSTHAND_TEST_EXIT", "1");
         command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+        let mut child = command.spawn().unwrap();
+        let mut said = child.stderr.take().unwrap();
+        io::Read::read_exact(&mut said, &mut [0]).unwrap(); // its helper runs
         let start = Instant::now();
-        assert!(command.output().unwrap().status.success()); // read until nobody holds the pipe
+        io::copy(&mut said, &mut io::sink()).unwrap(); // read until nobody holds the pipe
+        assert!(child.wait().unwrap().success());
         assert!(start.elapsed() < Duration::from_secs(20));
 
         let dir = tempfile::tempdir().unwrap();
@@ -416,7 +421,7 @@ mod tests {
             let (sender, closed) = std::sync::mpsc::channel();
             std::thread::spawn(move || sender.send(std::io::copy(&mut said, &mut std::io::sink())));
             child.wait().unwrap();
-            assert!(closed.recv_timeout(Duration::from_secs(10)).is_ok(), "a command it started is still there");
+            assert!(closed.recv_timeout(Duration::from_secs(120)).is_ok(), "a command it started is still there");
         }
     }
 

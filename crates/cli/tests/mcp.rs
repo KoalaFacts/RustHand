@@ -250,7 +250,9 @@ fn a_server_that_is_kept_running_keeps_its_state() {
 
 #[test]
 fn tools_are_listed_and_called_over_http_with_json_and_event_stream_answers() {
-    let srv = Server::start(|_, request, conn| {
+    let (sender, called) = channel();
+    let sender = Mutex::new(sender);
+    let srv = Server::start(move |_, request, conn| {
         let m = request.json();
         let reply = |result: Value| json!({"jsonrpc": "2.0", "id": m["id"], "result": result});
         match m["method"].as_str().unwrap() {
@@ -262,6 +264,7 @@ fn tools_are_listed_and_called_over_http_with_json_and_event_stream_answers() {
             }
             "tools/list" => conn.json(200, &reply(json!({"tools": [{"name": "search", "description": "Search."}]}))),
             "tools/call" => {
+                sender.lock().unwrap().send(Instant::now()).unwrap();
                 conn.head(200, &[("Content-Type", "text/event-stream")]);
                 conn.event(Some("message"), &json!({"jsonrpc": "2.0", "method": "notifications/progress"}).to_string());
                 conn.event(None, &json!({"jsonrpc": "2.0", "id": 999, "result": {"wrong": true}}).to_string());
@@ -279,10 +282,9 @@ fn tools_are_listed_and_called_over_http_with_json_and_event_stream_answers() {
     assert!(refused.code == 1 && refused.err.contains("docs: the server answered HTTP 401: "), "{}", refused.err);
     let token = [("DOCS_TOKEN", "tok-9")]; // read at each call, never stored
     assert_eq!(p.run_with(&["tools", "docs"], &token, "").out, "search  Search.\n");
-    let start = Instant::now();
     let found = p.run_with(&["call", "docs", "search", r#"{"q": "sandbox"}"#], &token, "");
     assert_eq!(found.out, "found: sandbox\n", "{}", found.err);
-    assert!(start.elapsed() < Duration::from_secs(4));
+    assert!(called.try_recv().unwrap().elapsed() < Duration::from_secs(4)); // since the program made the call
     assert!(!p.home.load_settings()["mcp_servers"].to_string().contains("tok-9"));
     let last = srv.requests().pop().unwrap();
     assert_eq!((last.header("Mcp-Session-Id"), last.header("MCP-Protocol-Version")), (Some("s-1"), Some("2025-03-26")));
@@ -353,7 +355,7 @@ fn two_calls_at_once_start_one_server() {
 fn a_direct_client_lists_and_calls() {
     let argv = server_argv();
     let spec = json!({"command": argv[0], "args": argv[1..], "env": {KIND: "plain"}});
-    let mut client = Client::connect(&spec, Duration::from_secs(20)).unwrap();
+    let mut client = Client::connect(&spec, Duration::from_secs(120)).unwrap();
     assert_eq!(client.tools().unwrap().len(), 2);
     assert_eq!(client.call("count", &json!({})).unwrap()["content"][0]["text"], "n=1");
 }

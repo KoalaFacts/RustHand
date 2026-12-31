@@ -27,7 +27,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-const TIMEOUT: Duration = Duration::from_secs(30);
+/// For one git command. It is there for a git that hangs: on a busy computer a small command can take a minute.
+const LONG: Duration = Duration::from_secs(120);
+/// Where the terminal takes no input meanwhile and nothing is lost by giving up ([`Snapshots::hurried`]).
+const SHORT: Duration = Duration::from_secs(30);
 /// A larger file is left out (data, media, archives: rarely what a turn edits, and copying them would cost seconds
 /// before the first model call and hundreds of megabytes). Once left out it stays out, so undo never mistakes it for a
 /// new file.
@@ -165,6 +168,7 @@ pub struct Snapshots {
     git_dir: PathBuf,
     index: PathBuf,
     workdir: PathBuf,
+    limit: Duration,
     state: Mutex<State>,
 }
 
@@ -189,7 +193,18 @@ impl Snapshots {
         let why = format!("undo is off when working directly in {}", workdir.display());
         let state = State { disabled: everything.then_some(why), overwritten: None };
         let workdir = workdir.to_path_buf();
-        Snapshots { git_dir, index: session.join("snapshots.json"), workdir, state: Mutex::new(state) }
+        Snapshots { git_dir, index: session.join("snapshots.json"), workdir, limit: LONG, state: Mutex::new(state) }
+    }
+
+    /// The same checkpoints, to look at only: a git that hangs is given up sooner.
+    pub fn hurried(&self) -> Snapshots {
+        Snapshots {
+            git_dir: self.git_dir.clone(),
+            index: self.index.clone(),
+            workdir: self.workdir.clone(),
+            limit: SHORT,
+            state: Mutex::new(State { disabled: self.disabled(), overwritten: None }),
+        }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -227,11 +242,14 @@ impl Snapshots {
             "core.autocrlf=false",
             "core.safecrlf=false",
             "core.longpaths=true",
-            "gc.auto=0", // `rusthand gc` does it
+            // `rusthand gc` does it; without the second, each commit still starts a `git maintenance` that finds nothing
+            // to do
+            "gc.auto=0",
+            "maintenance.auto=false",
         ];
         let settings = fixed.iter().flat_map(|setting| ["-c", setting]);
         let all: Vec<&str> = place.iter().map(String::as_str).chain(settings).chain(args.iter().copied()).collect();
-        gitrun::run(&self.workdir, &all, TIMEOUT).or_else(|e| failed(format!("{e}")))
+        gitrun::run(&self.workdir, &all, self.limit).or_else(|e| failed(format!("{e}")))
     }
 
     fn git(&self, args: &[&str]) -> Result<String> {
@@ -270,7 +288,9 @@ impl Snapshots {
         // A nested repository with no commit yet cannot be a gitlink, and `add` fails on it. It is skipped only until it
         // has a commit, so the restore check still sees it then.
         let mut nested = self.leave_out_large()?;
-        nested.retain(|path| git_in(&self.workdir.join(path), &["rev-parse", "--verify", "-q", "HEAD"]).is_none());
+        nested.retain(|path| {
+            git_in(&self.workdir.join(path), &["rev-parse", "--verify", "-q", "HEAD"], self.limit).is_none()
+        });
         let skipped = nested.iter().map(|path| format!(":(exclude,literal){}", path.trim_end_matches('/')));
         let skipped: Vec<String> = skipped.collect();
         let add = ["add", "-A", "--", "."].into_iter().chain(skipped.iter().map(String::as_str));
@@ -291,7 +311,7 @@ impl Snapshots {
 
     /// In a git repository: read the project's objects instead of storing a copy (they are never written to).
     fn borrow_objects(&self) {
-        let Some(common) = git_in(&self.workdir, &["rev-parse", "--git-common-dir"]) else { return };
+        let Some(common) = git_in(&self.workdir, &["rev-parse", "--git-common-dir"], self.limit) else { return };
         let objects = resolve(&self.workdir.join(common.trim())).join("objects");
         let info = self.git_dir.join("objects").join("info");
         if objects.is_dir() && std::fs::create_dir_all(&info).is_ok() {
@@ -566,7 +586,7 @@ impl Snapshots {
             return Ok(None);
         };
         let files = Scratch::with(&[("current", &ours), ("turn-end", &base), ("turn-start", &theirs)])?;
-        let done = gitrun::run(&files.0, &["merge-file", "-p", "current", "turn-end", "turn-start"], TIMEOUT);
+        let done = gitrun::run(&files.0, &["merge-file", "-p", "current", "turn-end", "turn-start"], LONG);
         Ok(done.ok().filter(|done| done.ok).map(|done| done.stdout))
     }
 
@@ -795,8 +815,8 @@ fn is_folder(path: &Path) -> bool {
 }
 
 /// Git's output in another repository than the snapshots', when it succeeds.
-fn git_in(cwd: &Path, args: &[&str]) -> Option<String> {
-    let done = gitrun::run(cwd, args, TIMEOUT).ok().filter(|done| done.ok)?;
+fn git_in(cwd: &Path, args: &[&str], limit: Duration) -> Option<String> {
+    let done = gitrun::run(cwd, args, limit).ok().filter(|done| done.ok)?;
     Some(String::from_utf8_lossy(&done.stdout).into_owned())
 }
 
@@ -845,7 +865,7 @@ fn by_source(steps: &[Step]) -> BTreeMap<&str, Vec<String>> {
 fn line_counts(old: &[u8], new: &[u8]) -> Result<(u64, u64)> {
     let files = Scratch::with(&[("old", old), ("new", new)])?;
     let args = ["diff", "--no-index", "--numstat", "--no-ext-diff", "--", "old", "new"];
-    let done = gitrun::run(&files.0, &args, TIMEOUT).or_else(|e| failed(e.to_string()))?;
+    let done = gitrun::run(&files.0, &args, LONG).or_else(|e| failed(e.to_string()))?;
     let text = String::from_utf8_lossy(&done.stdout).into_owned();
     let mut counts = text.split('\t').map(|n| n.trim().parse().unwrap_or(0));
     Ok((counts.next().unwrap_or(0), counts.next().unwrap_or(0)))

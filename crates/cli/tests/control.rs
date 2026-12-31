@@ -285,10 +285,15 @@ fn the_persons_own_command_is_shared_and_stopped() {
     assert_eq!((&ran["rc"], &ran["output"]), (&json!(0), &json!("private")));
     d.ctl.shell("echo shared; exit 3", true).unwrap();
     let ctl = d.ctl.clone();
+    let line = "echo begun; : > begun.txt; sleep 30";
+    let running = std::thread::spawn(move || ctl.shell(line, false).unwrap()["output"].clone());
     let start = Instant::now();
-    let running = std::thread::spawn(move || ctl.shell("echo begun; sleep 30", false).unwrap()["output"].clone());
-    std::thread::sleep(Duration::from_millis(300));
+    while !d.work.join("begun.txt").exists() {
+        assert!(start.elapsed() < LONG, "the command did not begin");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     assert!(d.ctl.shell("echo no", false).is_err());
+    let start = Instant::now();
     d.ctl.interrupt();
     assert!(running.join().unwrap().as_str().unwrap().ends_with("[stopped]"));
     assert!(start.elapsed() < Duration::from_secs(20));

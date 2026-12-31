@@ -662,7 +662,7 @@ impl Repl {
             self.say("Nothing to compare with yet: the files are recorded when you send a message.", Ink::Dim);
             return Ok(());
         };
-        let found = snaps.diff(&base.commit, None, 10_000_000, &path)?;
+        let found = snaps.hurried().diff(&base.commit, None, 10_000_000, &path)?;
         let several = entries.len() > 1;
         let which = if every && several { "your first message" } else { "your last message" };
         let mut since = format!("since {which}, “{}”", fit(&base.label, 50));

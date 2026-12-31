@@ -517,6 +517,17 @@ fn a_client_that_reads_nothing_cannot_hold_the_agent_open() {
         let _ = stdin.write_all(&b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"unknown\"}\n".repeat(20_000));
         std::thread::sleep(Duration::from_secs(60)); // and the input stays open
     });
+    // the first byte of an answer says that it runs; nothing is read after that
+    let mut stdout = process.stdout.take().unwrap();
+    let (sender, runs) = channel();
+    std::thread::spawn(move || {
+        let first = stdout.read_exact(&mut [0]);
+        let _ = sender.send((first, stdout));
+    });
+    let Ok((Ok(()), _unread)) = runs.recv_timeout(LONG) else {
+        process.kill().unwrap();
+        panic!("it answered nothing");
+    };
     let start = Instant::now();
     let status = loop {
         match process.try_wait().unwrap() {
