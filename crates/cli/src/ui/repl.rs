@@ -384,6 +384,7 @@ impl Repl {
         }
         while !self.gone {
             let Some(input) = self.next_input() else { continue };
+            self.tell_area(); // a key may come before the frame that shows what the last one did
             let act = match input {
                 Input::Key(key) => self.area.key(&key),
                 Input::Paste(text) => self.area.paste(&text, self.most_image_bytes()),
@@ -511,6 +512,11 @@ impl Repl {
     }
 
     // ---- drawing and waiting ------------------------------------------------------------------------------------------ //
+    /// What the keys mean depends on whether a turn runs and whether messages wait.
+    fn tell_area(&mut self) {
+        (self.area.busy, self.area.queued) = (self.busy(), !self.queued.is_empty());
+    }
+
     fn draw(&mut self) {
         let (columns, height) = self.screen.size();
         self.renderer.screen = height;
@@ -545,7 +551,7 @@ impl Repl {
                 let cost = if spent { self.cost(false) } else { String::new() };
                 let level = self.share();
                 let activity = activity.unwrap_or_default();
-                (self.area.busy, self.area.queued) = (self.working.is_some(), !self.queued.is_empty());
+                self.tell_area();
                 self.area.later = later;
                 self.area.scrolled = self.renderer.log.scrolled();
                 let scene = Scene { palette, activity: &activity, model: &model, level, cost: &cost };
@@ -1079,7 +1085,7 @@ impl Repl {
         let Ended { mut agent, outcome, seconds, usage, .. } = ended;
         agent.notes.append(&mut self.told_next);
         self.agent = Some(agent);
-        self.working = None;
+        let stopping = self.working.take().is_some_and(|working| working.stopping);
         let mut fine = false;
         match outcome {
             Outcome::Interrupted => self.renderer.interrupted(),
@@ -1112,8 +1118,8 @@ impl Repl {
             self.renderer.notice(&format!("{} did not allow everything. {}", cli.label, cli.allow), Ink::Warn);
         }
         let left: Vec<String> = self.control.take_pending(None).into_iter().map(|(text, _)| text).collect();
-        if fine && !left.is_empty() {
-            // sent after the model's last step: the next message
+        if fine && !stopping && !left.is_empty() {
+            // sent after the model's last step: the next message, unless the person stopped the turn as it ended
             self.queued.clear();
             self.sent_as.clear();
             let message = left.join("\n\n");

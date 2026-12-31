@@ -96,6 +96,30 @@ fn a_running_command_is_shown_and_escape_stops_it() {
 }
 
 #[test]
+fn a_key_right_after_enter_stops_the_turn_before_a_frame_shows_it() {
+    for key in ["\x1b", "\x03"] {
+        let (open, gate) = std::sync::mpsc::channel::<()>();
+        let gate = std::sync::Mutex::new(gate);
+        let srv = Server::start(move |_, _, conn| {
+            let _ = gate.lock().unwrap().recv_timeout(Duration::from_secs(120)); // no answer before the test says so
+            let done = json!({"id": "r", "status": "completed", "model": "fake", "output": [say("ok")], "usage": {}});
+            conn.sse(&common::providers::stream_events(&done));
+        });
+        let p = place(&srv.url);
+        let mut d = p.start();
+        d.sees("? for shortcuts");
+        d.send(&format!("first\r{key}"));
+        d.sees("Interrupted · tell the model");
+        drop(open);
+        d.turn("second");
+        let body = srv.bodies().pop().unwrap()["input"].to_string();
+        // the stopped message is kept, with what is known of the folder: rewind counts on it
+        assert!(body.contains("<context>") && body.contains("first") && body.contains("second"), "{body}");
+        d.quit();
+    }
+}
+
+#[test]
 fn a_reply_stopped_midway_is_kept_for_the_model() {
     let srv = Server::start(|k, _, conn| {
         if k > 0 {
