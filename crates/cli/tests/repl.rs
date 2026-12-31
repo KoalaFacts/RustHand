@@ -322,22 +322,26 @@ fn escape_ends_the_wait_for_the_files_and_nothing_is_undone() {
     let p = place(&srv.url);
     let mut d = p.start();
     d.turn("make a");
-    // from now on git cannot record a.txt while `closed` is there; it goes with the folder when the test fails
-    let closed = p.home.0.join("closed");
+    // git cannot record slow.txt while `closed` is there; it goes with the folder when the test fails. The file is new:
+    // for one it has recorded before, git may not run the filter
+    let (closed, held) = (p.home.0.join("closed"), p.home.0.join("held"));
     std::fs::write(&closed, "").unwrap();
     let store = std::fs::read_dir(p.home.0.join("snapshots")).unwrap().next().unwrap().unwrap().path();
-    let filter = format!("while test -e '{}'; do sleep 0.1; done; cat", shell_path(&closed));
+    let (gate, mark) = (shell_path(&closed), shell_path(&held));
+    let filter = format!(": > '{mark}'; while test -e '{gate}'; do sleep 0.1; done; cat");
     let mut git = std::process::Command::new("git");
     git.arg(format!("--git-dir={}", store.display())).args(["config", "filter.slow.clean", &filter]);
     assert!(git.status().unwrap().success());
     let attributes = store.join("info").join("attributes");
     let known = std::fs::read_to_string(&attributes).unwrap();
-    std::fs::write(&attributes, format!("{known}a.txt filter=slow\n")).unwrap();
+    std::fs::write(&attributes, format!("{known}slow.txt filter=slow\n")).unwrap();
+    std::fs::write(p.work.join("slow.txt"), "slow").unwrap();
 
     d.send("make b\r");
     d.sees("esc to interrupt");
     d.send("\x1b");
     d.sees("Interrupted");
+    d.until("git to be held", |_| held.exists());
     let waiting = "Recording the files of your last message";
     for keys in [&["/diff\r"][..], &["/fork\r"], &["\x1b", "\x1b"], &["/undo\r"]] {
         keys.iter().for_each(|key| d.send(key));
@@ -358,6 +362,7 @@ fn escape_ends_the_wait_for_the_files_and_nothing_is_undone() {
     d.send("\x1b[B\r");
     d.sees("Undone: 1 file restored.");
     assert!(!p.work.join("a.txt").exists());
+    assert_eq!(std::fs::read_to_string(p.work.join("slow.txt")).unwrap(), "slow"); // it came after that turn
     d.quit();
 }
 
