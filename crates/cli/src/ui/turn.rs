@@ -171,7 +171,7 @@ pub fn records_in(path: &Path) -> Vec<Value> {
 }
 
 /// What the person read of a stopped reply is what the model goes on from.
-fn interrupted(agent: &mut Agent, said: &str) -> Result<(), CallError> {
+pub fn interrupted(agent: &mut Agent, said: &str) -> Result<(), CallError> {
     let known = agent.items.iter().rev().take(3).any(|item| holds(item, said));
     let kept =
         Some(said).filter(|said| !said.is_empty() && !known).and_then(|said| said_item(agent.provider.name(), said));

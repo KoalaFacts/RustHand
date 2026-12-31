@@ -22,9 +22,17 @@ struct Shared {
     inbox: Mutex<Inbox>,
 }
 
+/// Who stopped a turn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Stop {
+    Person,
+    /// The time it may take was up.
+    Time,
+}
+
 #[derive(Default)]
 struct Running {
-    cancelled: bool,
+    stopped: Option<Stop>,
     /// The running bash command.
     command: Option<Killer>,
     /// The model call under way.
@@ -50,9 +58,18 @@ impl Control {
     /// Stop the running turn: cut the model's response and kill the running command. The turn ends with
     /// [`CallError::Cancelled`].
     pub fn cancel(&self) {
+        self.stop(Stop::Person);
+    }
+
+    /// Stop the turn as [`Control::cancel`] does, because its time is up.
+    pub fn time_out(&self) {
+        self.stop(Stop::Time);
+    }
+
+    fn stop(&self, by: Stop) {
         let (command, call) = {
             let mut running = self.running();
-            running.cancelled = true;
+            running.stopped.get_or_insert(by); // the first one is the reason
             (running.command.clone(), running.call.clone())
         };
         self.0.cancelled.notify_all();
@@ -65,11 +82,15 @@ impl Control {
     }
 
     pub fn reset(&self) {
-        self.running().cancelled = false;
+        self.running().stopped = None;
+    }
+
+    pub fn stopped_by(&self) -> Option<Stop> {
+        self.running().stopped
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.running().cancelled
+        self.stopped_by().is_some()
     }
 
     pub fn check(&self) -> Result<(), CallError> {
@@ -84,7 +105,7 @@ impl Control {
     pub fn sleep(&self, seconds: f64) -> Result<(), CallError> {
         let end = Instant::now() + Duration::from_secs_f64(seconds.clamp(0.0, 1e9));
         let mut running = self.running();
-        while !running.cancelled {
+        while running.stopped.is_none() {
             let left = end.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return Ok(());
@@ -99,7 +120,7 @@ impl Control {
         let kill = {
             let mut running = self.running();
             running.command = command.clone();
-            running.cancelled
+            running.stopped.is_some()
         };
         if let (true, Some(command)) = (kill, command) {
             command.kill();
@@ -111,7 +132,7 @@ impl Control {
         let cut = {
             let mut running = self.running();
             running.call = call.clone();
-            running.cancelled
+            running.stopped.is_some()
         };
         if let (true, Some(call)) = (cut, call) {
             call.abort();
@@ -185,6 +206,18 @@ mod tests {
         assert!(late.is_aborted());
         control.reset();
         assert_eq!(control.check(), Ok(()));
+    }
+
+    #[test]
+    fn the_first_to_stop_a_turn_is_the_reason() {
+        let control = Control::default();
+        control.cancel();
+        control.time_out();
+        assert_eq!(control.stopped_by(), Some(Stop::Person));
+        control.reset();
+        control.time_out();
+        control.cancel();
+        assert_eq!((control.stopped_by(), control.check()), (Some(Stop::Time), Err(CallError::Cancelled)));
     }
 
     #[test]

@@ -2,6 +2,7 @@
 
 use crate::acp;
 use crate::agentcli::{self, CLIS};
+use crate::budget::{self, Max};
 use crate::check;
 use crate::commands;
 use crate::headless::{self, Print};
@@ -16,6 +17,7 @@ use clap::builder::PossibleValuesParser;
 use clap::{Args, Parser, Subcommand};
 use rusthand_runtime::auth::DEFAULT_PORT;
 use rusthand_runtime::providers::NAMES;
+use std::time::Duration;
 
 fn sign_ins() -> PossibleValuesParser {
     PossibleValuesParser::new(["chatgpt", "copilot"].into_iter().chain(SERVICES.iter().map(|s| s.id)))
@@ -28,7 +30,12 @@ fn connections() -> PossibleValuesParser {
 /// An agent harness that leaves the decisions to the model. Run without a command for an interactive session in the
 /// current directory.
 #[derive(Debug, Parser)]
-#[command(name = "rusthand", version)]
+#[command(
+    name = "rusthand",
+    version,
+    after_help = "Exit codes with -p: 0 it ended, 1 it failed, 2 nothing was started, 3 --max-cost or --max-time ended \
+                  it, 130 interrupted"
+)]
 pub struct Cli {
     /// Run TASK without the interactive interface; activity goes to stderr, the final reply to stdout. `-p -` reads
     /// TASK from standard input
@@ -59,6 +66,15 @@ pub struct Cli {
     /// Environment variable that holds the API key
     #[arg(long, value_name = "NAME")]
     api_key_env: Option<String>,
+    /// With -p: end the run once it has cost this many US dollars, e.g. 5 or 0.50 (off: no limit, whatever the default).
+    /// It is checked after each model call, so the last one can pass it. Refused where the cost is not known: Codex,
+    /// Antigravity, a model without a known price
+    #[arg(long, value_name = "USD", allow_hyphen_values = true, value_parser = budget::cost)]
+    max_cost: Option<Max<f64>>,
+    /// With -p: stop the run and all it started after this time, e.g. 90s, 30m or 1h30m (off: no limit, whatever the
+    /// default)
+    #[arg(long, value_name = "TIME", allow_hyphen_values = true, value_parser = budget::time)]
+    max_time: Option<Max<Duration>>,
     #[command(subcommand)]
     command: Option<Command>,
     /// The first message of an interactive session
@@ -327,6 +343,11 @@ pub fn main() -> i32 {
 }
 
 fn run(cli: Cli, home: &Home) -> commands::Outcome {
+    let limits = (cli.max_cost, cli.max_time);
+    if cli.task.is_none() && limits != (None, None) {
+        eprintln!("--max-cost and --max-time are for one run with -p: give its task after -p.");
+        return Ok(2);
+    }
     match cli.command {
         Some(Command::Login(args)) => return commands::login(home, &args),
         Some(Command::Logout(args)) => return commands::logout(home, &args),
@@ -396,7 +417,7 @@ fn run(cli: Cli, home: &Home) -> commands::Outcome {
         eprintln!("Give the task once: after -p, or as '{first}' without -p.");
         return Ok(2);
     }
-    let print = Print { task, overrides, json: cli.json, cont: cli.cont, resume: cli.resume.as_deref() };
+    let print = Print { task, overrides, json: cli.json, cont: cli.cont, resume: cli.resume.as_deref(), limits };
     headless::run(home, &cwd, print)
 }
 

@@ -2,25 +2,28 @@
 //! stdout as one event per line), its final reply to stdout.
 
 use crate::agentcli::{self, AgentCli};
+use crate::budget::{self, Limit, Limits, Max};
 use crate::context::project_files;
 use crate::hooks;
 use crate::session::New;
 use crate::settings::{Config, Home};
 use crate::ui::text::duration;
+use crate::ui::turn::interrupted;
 use crate::usercommands::{expand, OWN};
 use rusthand_runtime::agent::{Agent, RunError};
 use rusthand_runtime::brand::{COMMAND, VERSION};
 use rusthand_runtime::calltrace::trace_dir;
-use rusthand_runtime::control::Control;
+use rusthand_runtime::control::{Control, Stop};
 use rusthand_runtime::errors::CallError;
 use rusthand_runtime::link::Observer;
 use rusthand_runtime::pyjson::dumps_unicode;
+use rusthand_runtime::turn::STOPPED_LIMIT;
 use rusthand_runtime::util::{local_time, now, py_str, read_json, truthy, utc_time};
 use serde_json::{json, Value};
 use std::error::Error;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Of the events `-p --json` prints; raised when an event changes its meaning or loses a field.
@@ -35,6 +38,8 @@ pub struct Print<'a> {
     pub cont: bool,
     /// ... or of the one this names.
     pub resume: Option<&'a str>,
+    /// The cost and the time given for this run.
+    pub limits: (Option<Max<f64>>, Option<Max<Duration>>),
 }
 
 /// An event as it is printed now.
@@ -104,6 +109,17 @@ pub fn run(home: &Home, cwd: &Path, print: Print) -> Result<i32, Box<dyn Error +
             eprintln!("No earlier session in this directory; starting a new one.");
         }
     }
+    // before anything starts: a limit that cannot hold is refused
+    let limited = |config: &Config| {
+        let limits = Limits::new(print.limits, &home.load_settings(), config);
+        let refused = |why: String| {
+            eprintln!("{why}");
+            if print.json {
+                emit(json!({"type": "result", "status": "error", "summary": why}));
+            }
+        };
+        limits.map_err(refused).ok()
+    };
     let ended = match earlier {
         Some(dir) => {
             let mut overrides = print.overrides;
@@ -115,17 +131,22 @@ pub fn run(home: &Home, cwd: &Path, print: Print) -> Result<i32, Box<dyn Error +
                 eprintln!("Ignored for a resumed session: {}.", flags.join(", "));
             }
             overrides.retain(|k, _| !["provider", "api_base", "api_key_env"].contains(&k.as_str()));
-            match read_json(&dir.join("config.json"))?.as_ref().and_then(Value::as_object).and_then(agentcli::of) {
-                Some(cli) => delegate(home, cli, &dir, (task, overrides), print.json, true)?,
-                None => work(home, &dir, Some((task, overrides)), print.json)?,
+            let config = read_json(&dir.join("config.json"))?;
+            let mut config = config.as_ref().and_then(Value::as_object).cloned().unwrap_or_default();
+            config.extend(overrides.clone());
+            let Some(limits) = limited(&config) else { return Ok(2) };
+            match agentcli::of(&config) {
+                Some(cli) => delegate(home, cli, &dir, (task, overrides), &limits, print.json, true)?,
+                None => work(home, &dir, Some((task, overrides)), &limits, print.json)?,
             }
         }
         None => {
-            let cli = agentcli::of(&home.new_config(cwd, false, &print.overrides)?);
+            let config = home.new_config(cwd, false, &print.overrides)?;
+            let Some(limits) = limited(&config) else { return Ok(2) };
             let Some(dir) = start(home, cwd, task, print.overrides, print.json)? else { return Ok(2) };
-            match cli {
-                Some(cli) => delegate(home, cli, &dir, (task, Config::new()), print.json, false)?,
-                None => work(home, &dir, None, print.json)?,
+            match agentcli::of(&config) {
+                Some(cli) => delegate(home, cli, &dir, (task, Config::new()), &limits, print.json, false)?,
+                None => work(home, &dir, None, &limits, print.json)?,
             }
         }
     };
@@ -194,17 +215,42 @@ fn stop_on_interrupt(control: Control) {
     });
 }
 
-/// Show what the agent does while it works: as events on stdout, or as lines on stderr.
-fn show_activity(agent: &mut Agent, dir: &Path, json: bool, resumed: bool) {
-    if json {
-        emit(
-            json!({"type": "session", "schema": JSON_SCHEMA, "id": dir.file_name().unwrap_or_default().to_string_lossy(),
-            "path": dir.to_string_lossy(), "version": VERSION, "resumed": resumed}),
-        );
-        agent.link.observer = Some(observer(true, Silence::default(), print_json));
+/// Show what the agent does while it works: as events on stdout, or as lines on stderr. Returns what the model has said
+/// since it last used a tool, which the lines do not show.
+fn show_activity(agent: &mut Agent, dir: &Path, json: bool, resumed: bool) -> Arc<Mutex<String>> {
+    let mut show = if json {
+        emit(json!({"type": "session", "schema": JSON_SCHEMA, "id": session_id(dir),
+            "path": dir.to_string_lossy(), "version": VERSION, "resumed": resumed}));
+        observer(true, Silence::default(), print_json)
     } else {
-        agent.link.observer = Some(observer(false, Silence::default(), |line| eprintln!("{line}")));
+        observer(false, Silence::default(), |line| eprintln!("{line}"))
+    };
+    let said = Arc::new(Mutex::new(String::new()));
+    let into = said.clone();
+    agent.link.observer = Some(Box::new(move |kind, data| {
+        let mut said = into.lock().unwrap_or_else(|e| e.into_inner());
+        match kind {
+            "stream" if data["event"] == "response.output_text.delta" => {
+                *said += data["data"]["delta"].as_str().unwrap_or_default();
+            }
+            "model_call" | "tool_start" | "retry" | "transport_fallback" => said.clear(),
+            _ => {}
+        }
+        show(kind, data);
+    }));
+    said
+}
+
+/// Tell the person that a limit ended the run, after what the model said last, which is no answer and so not for stdout.
+fn tell_limit(said: &str, message: &str, json: bool) {
+    if !json && !said.is_empty() {
+        eprintln!("{said}");
     }
+    eprintln!("{message}");
+}
+
+fn session_id(dir: &Path) -> String {
+    dir.file_name().unwrap_or_default().to_string_lossy().into()
 }
 
 /// Gives `print` a line for each thing to show of what the agent does.
@@ -232,6 +278,7 @@ fn delegate(
     cli: &AgentCli,
     dir: &Path,
     (message, overrides): (&str, Config),
+    limits: &Limits,
     json: bool,
     resumed: bool,
 ) -> Result<(i32, String), Box<dyn Error + Send + Sync>> {
@@ -250,8 +297,10 @@ fn delegate(
         cfg.extend(overrides);
     }
     let workdir = PathBuf::from(agent.cfg["workdir"].as_str().unwrap_or("."));
+    agent.max_run_cost = limits.cost;
     stop_on_interrupt(agent.control.clone());
-    show_activity(&mut agent, dir, json, resumed);
+    limits.watch(&agent.control);
+    let said = show_activity(&mut agent, dir, json, resumed);
     let trusted = home.trust(&workdir) == Some(true);
     let message = expand(home, &workdir, message, trusted, OWN).unwrap_or_else(|| message.to_string());
     let ended = match agentcli::run(cli, &program, &mut agent, &message) {
@@ -273,18 +322,27 @@ fn delegate(
         eprintln!("{}", cli.allow);
     }
     let status = match (ended.ok, resumed) {
+        _ if ended.limit.is_some() => STOPPED_LIMIT,
         (false, _) => "error",
         (true, true) => "replied",
         (true, false) => "done",
     };
     let model = [&agent.meta["cli_model"], &agent.cfg["model"]].into_iter().find(|m| truthy(m)).cloned();
     let used = &ended.usage;
+    let stopped = ended.limit.map(|limit| (limit, limits.reached(limit, used.cost, &session_id(dir))));
+    let code = if stopped.is_some() { budget::EXIT_CODE } else { i32::from(!ended.ok) };
     if json {
         let usage = json!({"input_tokens": used.input, "cached_tokens": used.cached,
             "cache_write_tokens": used.written, "output_tokens": used.output, "cost_usd": used.cost});
-        emit(json!({"type": "result", "status": status, "summary": ended.summary, "session": session,
-            "provider": cli.id, "model": model, "usage": usage, "denied": ended.denied}));
-        return Ok((i32::from(!ended.ok), String::new()));
+        let mut event = json!({"type": "result", "status": status, "summary": ended.summary, "session": session,
+            "provider": cli.id, "model": model, "usage": usage, "denied": ended.denied});
+        if let Some((limit, message)) = stopped {
+            event["limit"] = limits.event(limit);
+            event["summary"] = message.as_str().into();
+            tell_limit("", &message, json);
+        }
+        emit(event);
+        return Ok((code, String::new()));
     }
     let mut parts = vec![cli.label.to_string()];
     parts.extend(model.map(|m| py_str(&m)));
@@ -292,8 +350,14 @@ fn delegate(
         parts.push(format!("in {} out {}", short_count(input as f64), short_count(output as f64)));
     }
     parts.extend(used.cost.map(|c| format!("≈${c:.2} at API prices")));
-    eprintln!("{} · {status} · session {session}", parts.join(" · "));
-    Ok((i32::from(!ended.ok), ended.summary))
+    let line = format!("{} · {status} · session {session}", parts.join(" · "));
+    if let Some((_, message)) = stopped {
+        let said = said.lock().unwrap_or_else(|e| e.into_inner());
+        tell_limit(said.trim(), &format!("{line}\n{message}"), json);
+        return Ok((code, String::new()));
+    }
+    eprintln!("{line}");
+    Ok((code, ended.summary))
 }
 
 /// Run a session. A new one works on its task.md; an earlier one gets `message` as its next message, with the settings
@@ -302,6 +366,7 @@ fn work(
     home: &Home,
     dir: &Path,
     message: Option<(&str, Config)>,
+    limits: &Limits,
     json: bool,
 ) -> Result<(i32, String), Box<dyn Error + Send + Sync>> {
     let mut agent = Agent::new(dir)?;
@@ -311,9 +376,12 @@ fn work(
         Some(set) => PathBuf::from(set),
         None => std::env::current_dir()?,
     };
+    agent.max_run_cost = limits.cost;
     stop_on_interrupt(agent.control.clone());
+    limits.watch(&agent.control);
     hooks::attach(home, &mut agent, &workdir);
-    show_activity(&mut agent, dir, json, message.is_some());
+    let said = show_activity(&mut agent, dir, json, message.is_some());
+    let mut cost_before = 0.0;
     let outcome = match message {
         None => agent.run().map(|code| {
             let status = py_str(&agent.meta["status"]);
@@ -321,6 +389,7 @@ fn work(
         }),
         Some((message, overrides)) => {
             agent.start()?;
+            cost_before = agent.meta["cost_usd"].as_f64().unwrap_or(0.0);
             if let Some(cfg) = agent.cfg.as_object_mut() {
                 cfg.extend(overrides);
             }
@@ -341,8 +410,20 @@ fn work(
             })
         }
     };
-    let (code, status, summary) = match outcome {
+    let said = said.lock().unwrap_or_else(|e| e.into_inner()).trim().to_string();
+    let mut limit = None;
+    let (code, status, mut summary) = match outcome {
+        Ok((_, status, summary)) if status == STOPPED_LIMIT => {
+            limit = Some(Limit::Cost);
+            (budget::EXIT_CODE, status, summary)
+        }
         Ok(ended) => ended,
+        Err(RunError::Stopped(CallError::Cancelled)) if agent.control.stopped_by() == Some(Stop::Time) => {
+            interrupted(&mut agent, &said)?;
+            agent.finish(STOPPED_LIMIT, "the time limit was reached")?;
+            limit = Some(Limit::Time);
+            (budget::EXIT_CODE, STOPPED_LIMIT.into(), String::new())
+        }
         Err(RunError::Stopped(CallError::Cancelled)) => {
             agent.interrupted()?;
             agent.finish("interrupted", "interrupted by the user")?;
@@ -351,15 +432,30 @@ fn work(
         }
         Err(e) => return Err(e.into()),
     };
+    if let Some(limit) = limit {
+        let known = agent.meta["cost_known"] != false;
+        let cost = agent.meta["cost_usd"].as_f64().map(|c| c - cost_before).filter(|c| known && *c > 0.0);
+        summary = limits.reached(limit, cost, &session_id(dir));
+    }
     if json {
         let kept =
             ["model_calls", "tool_calls", "input_tokens", "cached_tokens", "cache_write_tokens", "output_tokens"];
         let usage: Config = kept.into_iter().chain(["cost_usd"]).map(|k| (k.into(), agent.meta[k].clone())).collect();
-        emit(json!({"type": "result", "status": status, "summary": summary, "session": dir.to_string_lossy(),
-            "model": agent.cfg["model"], "usage": usage}));
+        let mut event = json!({"type": "result", "status": status, "summary": summary,
+            "session": dir.to_string_lossy(), "model": agent.cfg["model"], "usage": usage});
+        if let Some(limit) = limit {
+            event["limit"] = limits.event(limit);
+            tell_limit("", &summary, json);
+        }
+        emit(event);
         return Ok((code, String::new()));
     }
-    eprintln!("{} · {status} · session {}", status_text(&agent), dir.display());
+    let line = format!("{} · {status} · session {}", status_text(&agent), dir.display());
+    if limit.is_some() {
+        tell_limit(&said, &format!("{line}\n{summary}"), json);
+        return Ok((code, String::new()));
+    }
+    eprintln!("{line}");
     Ok((code, summary))
 }
 

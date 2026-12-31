@@ -58,6 +58,10 @@ Phase 7: web interface, server side
   printed a line of any kind, told to the displays ten times a second and never to the journal. `-p` shows it after 30
   seconds without output and then every 60 (`headless::Silence`), `--json` as `progress` events; every `--json` event has
   a `time`. The interactive session shows it under the activity line, the silence from 45 seconds on
+- `budget` (not upstream): `--max-cost` and `--max-time` for one `-p` run, with defaults `max_cost` and `max_time` in
+  config.json. Time stops a run through `Control`, as a cancel does (`Stop` says which it was). Cost: Claude Code's
+  `--max-budget-usd` (2.1.358), and `Agent::max_run_cost` in the own loop, which counts the run and not the session as
+  upstream's `max_cost_usd` does. Refused where no cost is known. Exit code 3, status `stopped_limit`
 
 ## Next (first unticked box in PLAN.md section 5)
 - Phase 7: `server.rs`
@@ -106,6 +110,8 @@ Phase 7: web interface, server side
 - `agentcli` in the interactive session: an image goes by its path, so one from the clipboard is refused; /rewind brings
   back files only, because the program keeps its own conversation; /context, /fork, /mcp, /skills and /login do not
   apply; nobody can approve a tool while it runs, so what the program's own settings do not allow is denied.
+- `budget`: the interactive session, `control` and ACP do not apply the limits; only `-p` does. On 2026-12-31 both
+  limits ended a run of the real Claude Code (2.1.358) on Windows, and the session went on after the time limit.
 - `agentcli` over ACP: not supported yet; `Controller::open` refuses such a session and says where it works.
 
 ## Windows, for real

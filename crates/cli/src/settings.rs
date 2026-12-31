@@ -1,6 +1,7 @@
 //! The person's settings (config.json), the cached model lists (models.json), and the configuration a new session gets.
 
 use crate::agentcli;
+use crate::budget;
 use crate::connections;
 use crate::modelmetadata::{self, clean, clean_efforts, DEFAULT_EFFORTS, LEVELS};
 use crate::services::known_window;
@@ -142,6 +143,7 @@ impl Home {
             )));
         };
         let checked = compaction::validate(data.get("compaction").unwrap_or(&Value::Null));
+        let checked = checked.and_then(|_| budget::defaults(&data).map(drop));
         checked.map_err(|why| SettingsError(format!("{at}: {why}")))?;
         Ok(data)
     }

@@ -56,6 +56,8 @@ pub enum Event {
         /// always is.
         total: bool,
     },
+    /// The `End` just told came because the cost limit was reached.
+    CostLimit,
 }
 
 /// A tool at work or a background task.
@@ -217,6 +219,9 @@ fn claude(line: &Value) -> Vec<Event> {
                 },
                 total,
             });
+            if line["subtype"] == "error_max_budget_usd" {
+                out.push(Event::CostLimit);
+            }
             out
         }
         _ => Vec::new(),
