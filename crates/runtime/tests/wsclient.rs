@@ -137,7 +137,8 @@ fn silence_times_out_and_an_abort_or_close_ends_a_read() {
 
 #[test]
 fn nothing_listening_is_a_refusal() {
-    let address = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    // The system never hands out port 1, so the server of a test that runs beside this one cannot be there.
+    let address = "127.0.0.1:1";
     let error = WebSocket::connect(&format!("ws://{address}/"), Options::default()).err().unwrap();
     let WsError::Net(e) = error else { panic!("{error}") };
     assert!(e.refused_here(&format!("http://{address}")), "{e:?}");
