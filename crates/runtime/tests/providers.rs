@@ -4,6 +4,8 @@
 mod common;
 
 use common::host::FakeHost;
+use common::providers::message_events;
+use common::{text, tool_use};
 use rusthand_runtime::errors::CallError;
 use rusthand_runtime::providers::anthropic::Anthropic;
 use rusthand_runtime::providers::chat::Chat;
@@ -12,6 +14,7 @@ use rusthand_runtime::providers::responses::Responses;
 use rusthand_runtime::providers::{self, Call, Reply, CHAT, RESPONSES};
 use rusthand_runtime::pyjson::dumps;
 use serde_json::{json, Value};
+use std::io::{self, BufReader, Read};
 
 fn list(v: &Value) -> Vec<Value> {
     v.as_array().cloned().unwrap_or_default()
@@ -130,4 +133,33 @@ fn everything_upstream_makes_is_made_the_same() {
         }
     }
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong[..wrong.len().min(8)].join("\n"));
+}
+
+/// A connection that was reset: every read fails.
+struct Reset;
+
+impl Read for Reset {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        Err(io::ErrorKind::ConnectionReset.into())
+    }
+}
+
+#[test]
+fn a_message_ends_with_message_stop_whatever_the_connection_does_next() {
+    let blocks = [text("Hello"), tool_use("read", 1, json!({"path": "a.txt"}))];
+    let events = message_events(&blocks, "tool_use", &Value::Null, &json!("claude"));
+    let read = |events: &[Value]| {
+        let sent: String =
+            events.iter().map(|e| format!("event: {}\ndata: {e}\n\n", e["type"].as_str().unwrap())).collect();
+        Anthropic.read_stream(BufReader::new(sent.as_bytes().chain(Reset)), &mut FakeHost::default())
+    };
+
+    let message = read(&events).expect("the reply was complete before the reset");
+    assert_eq!(message["content"], json!(blocks));
+    assert_eq!(message["stop_reason"], "tool_use");
+
+    // without its last event it is not complete, even when the stop reason is there
+    let (last, cut) = events.split_last().unwrap();
+    assert_eq!(last["type"], "message_stop");
+    assert!(matches!(read(cut), Err(CallError::Network(_))));
 }

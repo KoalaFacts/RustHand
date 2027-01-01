@@ -370,7 +370,10 @@ impl Anthropic {
                     }
                     host.check_cancel()?;
                 }
-                "message_stop" => host.on_stream("response.completed", &nothing)?,
+                "message_stop" => {
+                    host.on_stream("response.completed", &nothing)?;
+                    break; // the last event: what the connection does after it does not matter
+                }
                 _ => host.check_cancel()?,
             }
         }
