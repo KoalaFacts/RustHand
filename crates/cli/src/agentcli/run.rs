@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
@@ -94,6 +94,7 @@ pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> 
     let mut show = Show {
         cli,
         agent,
+        folder: set("workdir").unwrap_or(".").into(),
         raw,
         open: Vec::new(),
         calls: 0,
@@ -169,6 +170,8 @@ struct Open {
 struct Show<'a> {
     cli: &'a AgentCli,
     agent: &'a mut Agent,
+    /// Where the program works: the paths in it are shown from there.
+    folder: PathBuf,
     raw: File,
     /// The tools at work: several can be, at once.
     open: Vec<Open>,
@@ -227,7 +230,7 @@ impl Show<'_> {
         let doing = match () {
             () if self.heard.is_none() => Doing::Starting,
             () if !self.open.is_empty() => {
-                let task = |t: &Open| Task { what: shown(&t.name, &t.args), since: Some(t.since) };
+                let task = |t: &Open| Task { what: shown(&t.name, &t.args, Some(&self.folder)), since: Some(t.since) };
                 Doing::Tools(self.open.iter().map(task).collect())
             }
             () if !self.answered => Doing::Thinking,
@@ -366,7 +369,7 @@ impl Show<'_> {
             return Ok(()); // told of again while it works
         }
         self.close_text()?;
-        let shown = shown(&name, &args);
+        let shown = shown(&name, &args, Some(&self.folder));
         self.agent.link.observe("tool_start", json!({"id": id, "name": name, "args": args, "shown": shown}));
         self.agent.meta["tool_calls"] = (self.agent.count("tool_calls") + 1).into();
         self.open.push(Open { id, name, args, since: now() });
@@ -412,7 +415,7 @@ impl Show<'_> {
     fn kept_output(&mut self, tool: &Open, output: &str) -> Result<PathBuf, CallError> {
         let path = self.agent.out_path(self.calls);
         self.calls += 1;
-        let text = format!("{}\n{output}\n", shown(&tool.name, &tool.args));
+        let text = format!("{}\n{output}\n", shown(&tool.name, &tool.args, None));
         std::fs::write(&path, text).map_err(|e| local_error("a tool's output could not be kept", e))?;
         Ok(path)
     }
@@ -426,11 +429,15 @@ impl Show<'_> {
             Some(tool) if args.is_null() => tool.args.clone(),
             _ => args,
         };
-        let what = shown(&name, &args);
+        let what = shown(&name, &args, None);
         // a reason that only repeats what was denied is left to the journal
         let told = what.split_once(' ').is_some_and(|(_, about)| why.contains(about));
-        let line = if why.is_empty() || told { what } else { format!("{what} ({})", first_line(why)) };
-        self.agent.link.observe("denied", json!({"id": id, "name": name, "args": args, "message": why, "shown": line}));
+        let with_why =
+            |what: String| if why.is_empty() || told { what } else { format!("{what} ({})", first_line(why)) };
+        let short = with_why(shown(&name, &args, Some(&self.folder)));
+        let line = with_why(what);
+        let data = json!({"id": id, "name": name, "args": args, "message": why, "shown": short});
+        self.agent.link.observe("denied", data);
         self.agent.link.journal("denied", json!({"tool": name, "args": dumps(&args), "message": why}))?;
         self.denied.push(Denial { id, name, line });
         Ok(())
@@ -500,20 +507,73 @@ fn command_of(args: &Value) -> Option<&str> {
     ["command", "CommandLine"].iter().find_map(|key| args[*key].as_str())
 }
 
-/// A tool call in one line: `$ command`, or the tool and what it works on.
-pub(crate) fn shown(name: &str, args: &Value) -> String {
+/// A path in `folder` as it is from there, with its own separators; any other path as it is. Only the text counts:
+/// nothing is looked up on the disk.
+fn short<'a>(path: &'a str, folder: Option<&Path>) -> &'a str {
+    let Some(folder) = folder else { return path };
+    let same = |a: Component, b: Component| match cfg!(windows) {
+        true => a.as_os_str().to_string_lossy().to_lowercase() == b.as_os_str().to_string_lossy().to_lowercase(),
+        false => a == b,
+    };
+    let mut rest = Path::new(path).components();
+    let inside = folder.components().all(|part| rest.next().is_some_and(|own| same(own, part)));
+    let up = Path::new(path).components().any(|part| part == Component::ParentDir);
+    let rest = rest.as_path().to_str().unwrap_or_default();
+    if inside && !up && !rest.is_empty() {
+        rest
+    } else {
+        path
+    }
+}
+
+/// A tool call in one line: `$ command`, or the tool and what it works on. With a `folder` the paths in it are shown
+/// from there; a command stays as it was run.
+pub(crate) fn shown(name: &str, args: &Value, folder: Option<&Path>) -> String {
     if let Some(command) = command_of(args) {
         return format!("$ {command}");
     }
     let changes = args["changes"].as_array().map(|all| {
-        let one =
-            |c: &Value| format!("{} {}", c["kind"].as_str().unwrap_or("change"), c["path"].as_str().unwrap_or("?"));
+        let one = |c: &Value| {
+            format!("{} {}", c["kind"].as_str().unwrap_or("change"), short(c["path"].as_str().unwrap_or("?"), folder))
+        };
         all.iter().map(one).collect::<Vec<_>>().join(", ")
     });
-    let known = ["file_path", "path", "Path", "TargetFile", "AbsolutePath", "pattern", "query", "url", "description"];
-    let about = changes.or_else(|| known.iter().find_map(|key| args[*key].as_str()).map(String::from));
+    let paths = ["file_path", "path", "Path", "TargetFile", "AbsolutePath"];
+    let others = ["pattern", "query", "url", "description", "skill"];
+    let first = |keys: &[&str]| keys.iter().find_map(|key| args[*key].as_str());
+    let about =
+        changes.or_else(|| first(&paths).map(|path| short(path, folder)).or_else(|| first(&others)).map(String::from));
     match about.as_deref().map(first_line).filter(|a| !a.is_empty()) {
         Some(about) => format!("{name} {about}"),
         None => name.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_step_names_a_file_from_the_folder_and_a_skill_by_its_name() {
+        let read = |path: &str, folder: &str| shown("Read", &json!({ "file_path": path }), Some(Path::new(folder)));
+        assert_eq!(read("/a/work/src/calc.py", "/a/work"), "Read src/calc.py");
+        for whole in ["/a/other/calc.py", "/a/work2/calc.py", "/a/work/../calc.py", "/a/work", "calc.py"] {
+            assert_eq!(read(whole, "/a/work"), format!("Read {whole}"));
+        }
+        let in_work = |name: &str, args: Value| shown(name, &args, Some(Path::new("/a/work")));
+        let changes =
+            json!({"changes": [{"path": "/a/work/x.py", "kind": "add"}, {"path": "/a/y.py", "kind": "update"}]});
+        assert_eq!(in_work("edit", changes), "edit add x.py, update /a/y.py");
+        assert_eq!(in_work("Bash", json!({"command": "cat /a/work/x.py"})), "$ cat /a/work/x.py");
+        assert_eq!(in_work("Glob", json!({"pattern": "/a/work/*.py"})), "Glob /a/work/*.py");
+        assert_eq!(in_work("Skill", json!({"skill": "commit", "args": "-m x"})), "Skill commit");
+        assert_eq!(shown("Read", &json!({"file_path": "/a/work/x.py"}), None), "Read /a/work/x.py");
+
+        #[cfg(windows)]
+        {
+            assert_eq!(read(r"c:\A\Work\src\Calc.py", r"C:\a\work"), r"Read src\Calc.py");
+            assert_eq!(read("C:/a/work/src/calc.py", r"C:\a\work"), "Read src/calc.py");
+            assert_eq!(read(r"D:\a\work\calc.py", r"C:\a\work"), r"Read D:\a\work\calc.py");
+        }
     }
 }

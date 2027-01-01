@@ -469,6 +469,8 @@ pub struct Renderer {
     pub thinking: Thinking,
     /// Who is waited for, by its host name.
     pub server: String,
+    /// Where the session works: the paths in it are shown from there.
+    pub folder: PathBuf,
     /// Characters streamed this turn, for the activity line's token count.
     pub streamed: usize,
     /// Rows of the whole screen.
@@ -511,6 +513,7 @@ impl Renderer {
             log: Log::new(columns, palette),
             thinking: Thinking::default(),
             server: "the server".into(),
+            folder: PathBuf::new(),
             streamed: 0,
             screen,
             printed: false,
@@ -539,7 +542,7 @@ impl Renderer {
     /// An empty page: for another session, or the same one drawn again.
     pub fn clear(&mut self) {
         let old = std::mem::replace(self, Renderer::new(self.log.columns(), self.screen, self.log.palette()));
-        (self.log, self.thinking, self.server) = (old.log, old.thinking, old.server);
+        (self.log, self.thinking, self.server, self.folder) = (old.log, old.thinking, old.server, old.folder);
         self.log.clear();
     }
 
@@ -1121,7 +1124,8 @@ impl Renderer {
                 let id = format!("{}", self.placed.len());
                 let output = export::bash_output(entry);
                 let failed = entry["result"]["exit_code"].as_i64().is_some_and(|code| code != 0).then_some("failed");
-                self.event("tool_start", &json!({"id": id, "shown": shown(kind, &entry["args"])}));
+                let shown = shown(kind, &entry["args"], Some(&self.folder));
+                self.event("tool_start", &json!({"id": id, "shown": shown}));
                 if !entry["result"].is_null() {
                     self.event("tool_end", &json!({"id": id, "result": output, "failed": failed}));
                 }
