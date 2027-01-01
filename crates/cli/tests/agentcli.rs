@@ -203,8 +203,9 @@ fn codex_is_told_its_thread_and_counts_from_its_start() {
     };
     let item = |kind: &str, item: Value| json!({"type": format!("item.{kind}"), "item": item});
     let warning = item("completed", json!({"id": "i0", "type": "error", "message": "odd", "severity": "warning"}));
+    let reported = r#""C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command 'touch x'"#;
     let command = |status: &str, code: Value| {
-        json!({"id": "i2", "type": "command_execution", "command": "touch x", "aggregated_output": "\nno access\n",
+        json!({"id": "i2", "type": "command_execution", "command": reported, "aggregated_output": "\nno access\n",
             "exit_code": code, "status": status})
     };
     p.prints(
@@ -233,6 +234,8 @@ fn codex_is_told_its_thread_and_counts_from_its_start() {
     assert_eq!((code, out.as_str()), (0, "Not all of it.\n"), "{err}");
     assert!(err.starts_with("I will try.\n$ touch x\n  [exit 1] no access\nfile_change add a.txt\n"), "{err}");
     assert!(err.contains("gave 2 warnings about its own set-up") && !err.contains("odd"), "{err}");
+    let text = markdown(&p.session());
+    assert!(text.contains(&format!("$ touch x\n(reported as: {reported})\n")), "{text}");
     // the script gets a quoted argument as it was quoted for cmd.exe
     assert_eq!(p.read("args-1.txt").replace('"', ""), "exec --json --config=model_reasoning_effort=low -");
     let events = p.run(&["-c", "-p", "more", "--json"]).1;

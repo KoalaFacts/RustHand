@@ -387,7 +387,13 @@ impl Show<'_> {
     /// A command is journalled as one of RustHand's own, so that the timeline and the exports show it as one.
     fn journal_call(&mut self, tool: &Open) -> Result<String, CallError> {
         let (name, args) = match command_of(&tool.args) {
-            Some(command) => ("bash".to_string(), json!({ "command": command })),
+            Some(command) => {
+                let mut args = json!({ "command": command });
+                if let Some(reported) = tool.args["reported"].as_str() {
+                    args["reported"] = reported.into();
+                }
+                ("bash".to_string(), args)
+            }
             None => (tool.name.clone(), if tool.args.is_object() { tool.args.clone() } else { json!({}) }),
         };
         self.agent.link.journal("tool_call", json!({"tool": name, "args": dumps(&args)}))?;

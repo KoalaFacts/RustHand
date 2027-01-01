@@ -255,6 +255,32 @@ fn codex(line: &Value) -> Vec<Event> {
     }
 }
 
+/// What a shell is asked to run, where `line` is nothing but a known shell and that one command. Codex joins the words
+/// with a POSIX shell's quoting on every system. None for anything else: a shortened line must not hide what runs.
+fn inner_command(line: &str) -> Option<String> {
+    let mut words = shlex::split(line)?;
+    // a word that starts with # begins a comment, which is left out without a word about it
+    if shlex::split(&line.replace('#', "_"))?.len() != words.len() {
+        return None;
+    }
+    let command = words.pop().filter(|c| !c.trim().is_empty())?;
+    let flag = words.pop()?;
+    let (program, before) = words.split_first()?;
+    let name = program.rsplit(['/', '\\']).next()?.to_ascii_lowercase();
+    let is = |word: &str, known: &[&str]| known.iter().any(|k| word.eq_ignore_ascii_case(k));
+    let plain = match name.strip_suffix(".exe").unwrap_or(&name) {
+        // -C is another flag than -c here
+        "bash" | "zsh" | "sh" | "dash" => before.is_empty() && matches!(flag.as_str(), "-c" | "-lc"),
+        "pwsh" | "powershell" => {
+            is(&flag, &["-Command", "-c"])
+                && before.iter().all(|word| is(word, &["-NoProfile", "-NoLogo", "-NonInteractive"]))
+        }
+        "cmd" => before.is_empty() && is(&flag, &["/c"]),
+        _ => false,
+    };
+    plain.then_some(command)
+}
+
 fn codex_item(item: &Value, done: bool) -> Vec<Event> {
     let id = string(&item["id"]);
     let status = item["status"].as_str().unwrap_or_default();
@@ -268,7 +294,12 @@ fn codex_item(item: &Value, done: bool) -> Vec<Event> {
         }
         "error" if done => return filled(&item["message"]).map(Event::Warning).into_iter().collect(),
         "command_execution" => {
-            ("shell".into(), json!({"command": item["command"]}), string(&item["aggregated_output"]))
+            let reported = &item["command"];
+            let args = match reported.as_str().and_then(inner_command) {
+                Some(command) => json!({"command": command, "reported": reported}),
+                None => json!({"command": reported}),
+            };
+            ("shell".into(), args, string(&item["aggregated_output"]))
         }
         "file_change" => ("file_change".into(), json!({"changes": item["changes"]}), String::new()),
         "mcp_tool_call" => {
@@ -360,5 +391,51 @@ fn antigravity(line: &Value) -> Vec<Event> {
             session.into_iter().chain(denied).chain([end]).collect()
         }
         _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_shell_with_one_command_is_taken_apart() {
+        let taken = [
+            (
+                r#""C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe" -Command 'python slow.py'"#,
+                "python slow.py",
+            ),
+            (
+                r#""C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe" -NoProfile -Command "Get-Content -LiteralPath .\\note.txt""#,
+                r"Get-Content -LiteralPath .\note.txt",
+            ),
+            (r"/bin/bash -lc 'echo '\''it is'\'' # said'", "echo 'it is' # said"),
+            (r#"/bin/zsh -lc "echo \"it's\"""#, r#"echo "it's""#),
+            ("sh -c 'cd src\nls -l\n'", "cd src\nls -l\n"),
+            ("cmd.exe /c 'dir /b'", "dir /b"),
+        ];
+        for (line, command) in taken {
+            assert_eq!(inner_command(line).as_deref(), Some(command), "{line}");
+        }
+        let kept = [
+            "touch x",
+            "bash -lc",
+            "bash -lc ''",
+            "bash script.sh",
+            "bash -C 'ls'",
+            "bash -x -c 'ls'",
+            "bash -lc 'echo $0' name",
+            "bash -lc 'ls' # and more",
+            "bash -lc 'ls' && rm x",
+            "bash -lc 'ls",
+            "pwsh -ExecutionPolicy Bypass -Command 'ls'",
+            "pwsh -EncodedCommand bHM=",
+            "pwsh -Command ls -Force",
+            "python -c 'print(1)'",
+            "FOO=1 bash -c 'ls'",
+        ];
+        for line in kept {
+            assert_eq!(inner_command(line), None, "{line}");
+        }
     }
 }
