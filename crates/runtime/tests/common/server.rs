@@ -146,6 +146,7 @@ pub struct Server {
 impl Server {
     /// `respond` gets the request's number (from 0), the request and the connection.
     pub fn start(respond: impl Fn(usize, &Recorded, &mut Conn) + Send + Sync + 'static) -> Server {
+        super::programs::start_fewer();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (requests, stop, respond) = (Requests::default(), Arc::new(AtomicBool::new(false)), Arc::new(respond));

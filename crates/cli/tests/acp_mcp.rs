@@ -134,7 +134,7 @@ impl Place {
     /// The session's `host`, as a command of its model reaches it.
     fn host(&self, session: &Path) -> Result<Box<dyn Tools>, McpError> {
         let known = servers(&self.home.load_settings(), session)?;
-        open(&self.home, "host", &known["host"], Duration::from_secs(10))
+        open(&self.home, "host", &known["host"], Duration::from_secs(120))
     }
 
     fn say(&self, session: &Path) -> Result<String, McpError> {

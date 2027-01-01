@@ -17,7 +17,7 @@ use rusthand_runtime::errors::CallError;
 use rusthand_runtime::providers::{ANTHROPIC, CHAT};
 use rusthand_runtime::shell::find_bash;
 use rusthand_runtime::turn::STOPPED_LIMIT;
-use rusthand_runtime::util::{read_json, write_json};
+use rusthand_runtime::util::{read_json, shell_path, write_json};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::PathBuf;
@@ -141,6 +141,22 @@ fn a_task_runs_commands_and_edits_files() {
     let output =
         srv.bodies()[1]["input"].as_array().unwrap().iter().rev().find_map(|i| i["output"].as_str().map(String::from));
     assert!(output.unwrap().starts_with("hello\n[exit 0, "));
+}
+
+/// The one here with the real shell on Windows, where the other tests' commands do without the profile.
+#[test]
+fn a_command_starts_in_a_login_shell() {
+    let command = json!({"command": "echo \"from the $READ\""});
+    let srv = FakeResponses::new([vec![call("bash", 1, command)], vec![say("Said.")]]);
+    let mut p = Place::at(&srv.url);
+    p.env = vec![("RUSTHAND_BASH", String::new()), ("HOME", shell_path(&p.work))];
+    if find_bash().is_none() {
+        return eprintln!("skipped: no bash");
+    }
+    p.write(p.work.join(".bash_profile"), "export READ=profile\n");
+    let ran = p.run(&["-p", "say it"]);
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert!(srv.bodies()[1].to_string().contains("from the profile\\n[exit 0, "), "{}", srv.bodies()[1]);
 }
 
 #[test]
@@ -303,7 +319,14 @@ fn hooks_refuse_commands_and_see_the_others() {
     let p = Place::at(&srv.url);
     p.write(p.home.0.join("pre.sh"), "if grep -q forbidden; then echo 'blocked by policy' >&2; exit 2; fi\n");
     let own = rusthand_runtime::util::shell_path(&p.home.0);
-    let hooks = json!({"pre_bash": [format!("bash '{own}/pre.sh'")], "post_bash": format!("cat >> '{own}/seen.log'")});
+    p.home.save_setting("hooks", json!({"pre_bash": ["one"], "post_bash": "two"})).unwrap();
+    for (event, command) in [("pre_bash", "one"), ("post_bash", "two")] {
+        let plain = rusthand_app::hooks::Hook { command: command.into(), timeout_s: 15.0 };
+        assert_eq!(p.home.hooks(event), [plain]); // a command alone has the default time
+    }
+    // starting a program can take longer than a hook has by default
+    let hooks = json!({"pre_bash": [{"command": format!("bash '{own}/pre.sh'"), "timeout_s": 120}],
+        "post_bash": {"command": format!("cat >> '{own}/seen.log'"), "timeout_s": 120}});
     p.home.save_setting("hooks", hooks).unwrap();
     let ran = p.run(&["-p", "go"]);
     assert_eq!(ran.code, 0, "{}", ran.err);
@@ -499,12 +522,13 @@ fn an_interrupt_ends_the_turn_and_keeps_the_session() {
     let p = Place::at(&slow.url);
     let child = p.command(&["--max-time", "1h", "-p", "wait"]).spawn().unwrap();
     let started = std::time::Instant::now();
-    while slow.requests().is_empty() && started.elapsed() < Duration::from_secs(10) {
+    while slow.requests().is_empty() && started.elapsed() < Duration::from_secs(120) {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert!(Command::new("kill").args(["-INT", &child.id().to_string()]).status().unwrap().success());
+    let interrupted = std::time::Instant::now();
     let done = child.wait_with_output().unwrap();
-    assert!(started.elapsed() < Duration::from_secs(10));
+    assert!(interrupted.elapsed() < Duration::from_secs(10));
     assert_eq!(done.status.code(), Some(130), "{}", String::from_utf8_lossy(&done.stderr));
     let dir = std::fs::read_dir(p.home.sessions_dir()).unwrap().next().unwrap().unwrap().path();
     assert_eq!(info(&dir).unwrap().meta["status"], "interrupted");

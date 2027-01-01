@@ -590,19 +590,22 @@ mod tests {
         let ran = run_shell("echo out; echo err >&2; pwd; exit 3", dir.path(), 1000, |_| {}, &output).unwrap();
         let name = dir.path().file_name().unwrap().to_str().unwrap();
         assert!(ran.0 == 3 && ran.1.starts_with("out\nerr\n") && ran.1.trim_end().ends_with(name), "{ran:?}");
-        let start = Instant::now();
         let output = Output::default();
         let seen = output.clone();
+        let (sender, killed) = std::sync::mpsc::channel();
         let stop = |killer: Killer| {
             std::thread::spawn(move || {
-                while seen.lock().unwrap().is_empty() && start.elapsed() < Duration::from_secs(15) {
+                let start = Instant::now();
+                while seen.lock().unwrap().is_empty() && start.elapsed() < Duration::from_secs(120) {
                     std::thread::sleep(Duration::from_millis(10));
                 }
+                sender.send(Instant::now()).unwrap();
                 killer.kill();
             });
         };
         let ran = run_shell("echo started; sleep 30 & sleep 30", dir.path(), 1000, stop, &output).unwrap();
-        assert!(ran.0 != 0 && ran.1 == "started\n" && start.elapsed() < Duration::from_secs(20), "{ran:?}");
+        let took = killed.recv().unwrap().elapsed();
+        assert!(ran.0 != 0 && ran.1 == "started\n" && took < Duration::from_secs(20), "{ran:?} {took:?}");
     }
 
     #[test]

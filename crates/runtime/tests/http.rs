@@ -156,6 +156,7 @@ fn a_proxy_is_asked_for_a_tunnel_and_an_abort_reaches_through_it() {
         }
         String::from_utf8(head).unwrap()
     };
+    let (sender, asked) = std::sync::mpsc::channel();
     let proxy = std::thread::spawn(move || {
         let mut seen = Vec::new();
         for k in 0..2 {
@@ -166,7 +167,8 @@ fn a_proxy_is_asked_for_a_tunnel_and_an_abort_reaches_through_it() {
             if k == 0 {
                 stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").unwrap();
             } else {
-                std::thread::sleep(Duration::from_secs(5));
+                sender.send(()).unwrap();
+                let _ = stream.read(&mut [0]); // no answer, until the client hangs up
             }
         }
         seen
@@ -177,13 +179,13 @@ fn a_proxy_is_asked_for_a_tunnel_and_an_abort_reaches_through_it() {
     assert_eq!(http::send_via(via(), request(None)).unwrap().text().unwrap(), "ok");
     let abort = Abort::default();
     let cut = abort.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(200));
+    let aborted = std::thread::spawn(move || {
+        asked.recv().unwrap();
         cut.abort();
+        Instant::now()
     });
-    let start = Instant::now();
     assert!(http::send_via(via(), request(Some(&abort))).is_err());
-    assert!(start.elapsed() < Duration::from_secs(3));
+    assert!(aborted.join().unwrap().elapsed() < Duration::from_secs(3));
     let seen = proxy.join().unwrap();
     assert!(seen[0].starts_with("CONNECT localhost:7 HTTP/1.1\r\n"), "{}", seen[0]);
     assert!(seen[0].to_lowercase().contains("proxy-authorization: basic dxnlcjpwdw=="), "{}", seen[0]);

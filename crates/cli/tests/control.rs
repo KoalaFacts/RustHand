@@ -19,6 +19,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
+/// Ends only a test that is broken: starting Git and bash takes seconds each on a busy Windows computer.
+const LONG: Duration = Duration::from_secs(120);
+
 struct Driven {
     ctl: Arc<Controller>,
     home: Home,
@@ -51,7 +54,7 @@ fn driven(script: Vec<Output>) -> Driven {
 impl Driven {
     fn until(&mut self, kind: &str) -> Value {
         loop {
-            let event = self.events.recv_timeout(Duration::from_secs(30));
+            let event = self.events.recv_timeout(LONG);
             let event = event.unwrap_or_else(|e| panic!("no {kind}: {e}; {:?}", self.seen));
             self.seen.push(event.clone());
             if event["type"] == kind {
@@ -110,13 +113,11 @@ fn held(answer: Vec<Value>) -> (Output, Receiver<()>, Sender<()>) {
     let (sender, released) = (Mutex::new(sender), Mutex::new(released));
     let make = move |_: &Value| {
         let _ = sender.lock().unwrap().send(());
-        let _ = released.lock().unwrap().recv_timeout(Duration::from_secs(20));
+        let _ = released.lock().unwrap().recv_timeout(LONG);
         answer.clone()
     };
     (Output::Make(Box::new(make)), asked, release)
 }
-
-const LONG: Duration = Duration::from_secs(20);
 
 #[test]
 fn a_queued_message_waits_for_the_turn_and_a_steering_one_for_the_next_step() {
@@ -284,10 +285,15 @@ fn the_persons_own_command_is_shared_and_stopped() {
     assert_eq!((&ran["rc"], &ran["output"]), (&json!(0), &json!("private")));
     d.ctl.shell("echo shared; exit 3", true).unwrap();
     let ctl = d.ctl.clone();
+    let line = "echo begun; : > begun.txt; sleep 30";
+    let running = std::thread::spawn(move || ctl.shell(line, false).unwrap()["output"].clone());
     let start = Instant::now();
-    let running = std::thread::spawn(move || ctl.shell("echo begun; sleep 30", false).unwrap()["output"].clone());
-    std::thread::sleep(Duration::from_millis(300));
+    while !d.work.join("begun.txt").exists() {
+        assert!(start.elapsed() < LONG, "the command did not begin");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     assert!(d.ctl.shell("echo no", false).is_err());
+    let start = Instant::now();
     d.ctl.interrupt();
     assert!(running.join().unwrap().as_str().unwrap().ends_with("[stopped]"));
     assert!(start.elapsed() < Duration::from_secs(20));
