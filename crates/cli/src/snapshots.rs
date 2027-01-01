@@ -12,7 +12,7 @@
 //! say (Git for Windows converts them unless told not to).
 
 use crate::context::resolve;
-use crate::gitrun::{self, Done};
+use crate::gitrun::{self, Done, GitError};
 use crate::manage::remove_link;
 use crate::settings::Home;
 use rusthand_runtime::brand::user_home;
@@ -25,7 +25,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// For one git command. It is there for a git that hangs: on a busy computer a small command can take a minute.
 const LONG: Duration = Duration::from_secs(120);
@@ -249,7 +249,7 @@ impl Snapshots {
         ];
         let settings = fixed.iter().flat_map(|setting| ["-c", setting]);
         let all: Vec<&str> = place.iter().map(String::as_str).chain(settings).chain(args.iter().copied()).collect();
-        gitrun::run(&self.workdir, &all, self.limit).or_else(|e| failed(format!("{e}")))
+        run_in_store(&self.git_dir, &self.workdir, &all, self.limit).or_else(|e| failed(format!("{e}")))
     }
 
     fn git(&self, args: &[&str]) -> Result<String> {
@@ -814,6 +814,46 @@ fn is_folder(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
 }
 
+/// `git gc` in a snapshot repository, unless a session is using it: a later `rusthand gc` does it then.
+pub fn tidy(git_dir: &Path) {
+    let Ok(Some(_lock)) = FileLock::take(&git_dir.join("rusthand.lock")) else { return };
+    // in the background it would go on without the lock
+    let args = ["--git-dir=.", "-c", "gc.autoDetach=false", "gc", "--auto", "--quiet"];
+    let _ = run_in_store(git_dir, git_dir, &args, Duration::from_secs(60));
+}
+
+/// Run git on the snapshot repository `git_dir`, whose rusthand.lock the caller holds. A git that is killed leaves its
+/// lock files, and every later one would fail on them: those that were not there before it are removed.
+fn run_in_store(git_dir: &Path, cwd: &Path, args: &[&str], limit: Duration) -> std::result::Result<Done, GitError> {
+    let mut locks = git_locks(git_dir);
+    locks.retain(|lock| lock.try_exists().is_ok_and(|there| !there));
+    let done = gitrun::run(cwd, args, limit);
+    if matches!(done, Err(GitError::TooLong(_))) {
+        // Windows can keep a file open for a moment after its process has ended
+        let start = Instant::now();
+        loop {
+            locks.retain(|lock| std::fs::remove_file(lock).is_err_and(|e| e.kind() != io::ErrorKind::NotFound));
+            if locks.is_empty() || start.elapsed() > Duration::from_secs(2) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    done
+}
+
+/// The lock files git's commands for the snapshots can leave: `add` and `checkout` the index's, `commit` also those of
+/// HEAD and its branch, `init` the settings', `gc` those of the references and the commit graph.
+fn git_locks(git_dir: &Path) -> Vec<PathBuf> {
+    let names = ["index.lock", "HEAD.lock", "config.lock", "packed-refs.lock", "objects/info/commit-graph.lock"];
+    let mut locks: Vec<PathBuf> = names.iter().map(|name| git_dir.join(name)).collect();
+    let head = std::fs::read_to_string(git_dir.join("HEAD")).unwrap_or_default();
+    if let Some(branch) = head.trim().strip_prefix("ref: ").filter(|name| name.starts_with("refs/heads/")) {
+        locks.push(git_dir.join(format!("{branch}.lock")));
+    }
+    locks
+}
+
 /// Git's output in another repository than the snapshots', when it succeeds.
 fn git_in(cwd: &Path, args: &[&str], limit: Duration) -> Option<String> {
     let done = gitrun::run(cwd, args, limit).ok().filter(|done| done.ok)?;
@@ -913,5 +953,96 @@ impl From<&Preview> for Value {
     fn from(p: &Preview) -> Value {
         json!({"path": p.file.path, "status": p.file.status, "binary": p.file.binary, "added": p.file.added,
             "deleted": p.file.deleted, "kept": p.kept, "conflict": p.conflict})
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusthand_runtime::util::shell_path;
+
+    struct Place {
+        dir: tempfile::TempDir,
+        work: PathBuf,
+        store: PathBuf,
+    }
+
+    impl Place {
+        fn session(&self, id: &str) -> Snapshots {
+            let session = self.dir.path().join(id);
+            std::fs::create_dir_all(&session).unwrap();
+            Snapshots::new(&Home(self.dir.path().join("home")), &session, &self.work)
+        }
+
+        /// A checkpoint whose `git add` is stopped at its limit while it holds index.lock: a filter that does not end
+        /// keeps it there, and leaves a mark if it sees the lock.
+        fn stopped_add(&self) {
+            let mark = self.dir.path().join("seen");
+            let lock = self.store.join("index.lock");
+            let filter = format!("test -e '{}' && : > '{}'; sleep 600", shell_path(&lock), shell_path(&mark));
+            self.session("setup").git(&["config", "filter.slow.clean", &filter]).unwrap();
+            let attributes = self.store.join("info").join("attributes");
+            std::fs::write(&attributes, format!("{ATTRIBUTES}slow.txt filter=slow\n")).unwrap();
+            std::fs::write(self.work.join("slow.txt"), "slow").unwrap();
+            // a busy computer may need longer to come as far as the filter
+            let mut limit = Duration::from_secs(2);
+            while !mark.exists() {
+                assert!(limit < LONG, "git add never ran the filter while it held index.lock");
+                let snaps = Snapshots { limit, ..self.session("stopped") };
+                assert_eq!(snaps.checkpoint("stopped"), None);
+                let why = format!("undo is off for this session: git took longer than {}s", limit.as_secs());
+                assert_eq!(snaps.disabled(), Some(why));
+                limit *= 2;
+            }
+            std::fs::write(&attributes, ATTRIBUTES).unwrap();
+        }
+    }
+
+    /// A folder with a store that has one checkpoint; `None` without git.
+    fn place() -> Option<Place> {
+        if std::process::Command::new("git").arg("--version").output().is_err() {
+            eprintln!("skipped: no git");
+            return None;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().join("work");
+        std::fs::create_dir(&work).unwrap();
+        std::fs::write(work.join("a.txt"), "a1").unwrap();
+        let mut place = Place { dir, work, store: PathBuf::new() };
+        let first = place.session("first");
+        first.checkpoint("first").unwrap();
+        place.store = first.git_dir;
+        Some(place)
+    }
+
+    #[test]
+    fn undo_works_again_after_a_git_add_was_stopped() {
+        let Some(p) = place() else { return };
+        p.stopped_add();
+        let next = p.session("next");
+        assert!(next.checkpoint("next").is_some(), "{:?}", next.disabled());
+        std::fs::write(p.work.join("a.txt"), "a2").unwrap();
+        next.undo(false, false).unwrap().unwrap();
+        assert_eq!(std::fs::read_to_string(p.work.join("a.txt")).unwrap(), "a1");
+    }
+
+    #[test]
+    fn a_lock_that_was_there_before_stays() {
+        let Some(p) = place() else { return };
+        let fails_on = |name: &str| {
+            let snaps = p.session("next");
+            assert_eq!(snaps.checkpoint("next"), None);
+            let why = snaps.disabled().unwrap();
+            assert!(why.contains(name), "{why}");
+            assert!(p.store.join(name).exists());
+        };
+        // `add` does not need HEAD.lock, so it comes as far as its limit
+        std::fs::write(p.store.join("HEAD.lock"), "").unwrap();
+        p.stopped_add();
+        assert!(!p.store.join("index.lock").exists());
+        fails_on("HEAD.lock");
+        std::fs::write(p.store.join("index.lock"), "").unwrap();
+        fails_on("index.lock");
+        assert!(p.store.join("rusthand.lock").exists());
     }
 }

@@ -4,9 +4,9 @@ use crate::cli::{Gc, Sessions, Trace};
 use crate::commands::{bytes, size_of, Outcome};
 use crate::context::{same_folder, unix_lines};
 use crate::export;
-use crate::gitrun;
 use crate::session::{info, TRASHED_AT};
 use crate::settings::Home;
+use crate::snapshots;
 use crate::terminal::{attended, read_line};
 use rusthand_runtime::brand::COMMAND;
 use rusthand_runtime::calltrace::{trace_dir, Reader};
@@ -260,8 +260,7 @@ pub fn gc(home: &Home, args: &Gc) -> Outcome {
             }
         }
         if !sweep.dry && repo.join("HEAD").exists() {
-            let place = format!("--git-dir={}", repo.display());
-            let _ = gitrun::run(&home.0, &[&place, "gc", "--auto", "--quiet"], Duration::from_secs(60));
+            snapshots::tidy(&repo);
         }
     }
     for log in entries(&home.0).into_iter().filter(|p| named(p).starts_with("web.log.")) {

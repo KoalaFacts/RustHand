@@ -31,7 +31,7 @@ impl Done {
 #[derive(Debug)]
 pub enum GitError {
     Missing,
-    /// It took longer than this and was stopped.
+    /// It took longer than this; it and all it started were killed, and it has ended.
     TooLong(Duration),
     Failed(io::Error),
 }
@@ -79,7 +79,7 @@ pub fn run_command(mut command: Command, limit: Duration) -> Result<Done, GitErr
     let status = match tree.wait(Some(limit)).map_err(GitError::Failed)? {
         Some(status) => status,
         None => {
-            let _ = tree.kill();
+            tree.kill().map_err(GitError::Failed)?;
             return Err(GitError::TooLong(limit));
         }
     };
