@@ -51,10 +51,6 @@ pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> 
     let _lock = agent.lock()?;
     let cfg = agent.cfg.clone();
     agent.load_state()?;
-    // when its time is up already, the program is killed as it starts
-    if agent.control.stopped_by() == Some(Stop::Person) {
-        return Err(CallError::Cancelled.into());
-    }
     let turn = agent.count("turn") + 1;
     agent.meta["turn"] = turn.into();
     agent.link.turn = turn;
@@ -66,6 +62,10 @@ pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> 
     agent.link.journal("user", json!({"text": message, "images": 0}))?;
     agent.save_transcript(true)?;
     agent.save_meta()?;
+    // when its time is up already, the program is killed as it starts
+    if agent.control.stopped_by() == Some(Stop::Person) {
+        return Err(CallError::Cancelled.into());
+    }
     // its tools run without asking here first: the files are recorded before it starts
     while agent.tools_gate.as_ref().is_some_and(|taken| !taken()) {
         agent.control.sleep(0.05)?;

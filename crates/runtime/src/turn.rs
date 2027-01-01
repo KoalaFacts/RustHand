@@ -75,7 +75,6 @@ impl Agent {
         if clear_cancel {
             self.control.reset();
         }
-        self.control.check()?;
         self.sync()?;
         self.load_transcript_if_edited("between turns")?; // e.g. edited by the person with /context
         self.flush_notes();
@@ -83,6 +82,7 @@ impl Agent {
         self.link.journal("user", json!({"text": text, "images": images.len()}))?;
         self.meta["status"] = "running".into();
         self.save_transcript(true)?;
+        self.control.check()?; // only now: a message that was stopped at once is kept as well
         let (status, summary) = self.run_turn(true)?;
         let ended = matches!(status.as_str(), "replied" | "done");
         self.meta["status"] = if ended { "idle" } else { &status }.into();
