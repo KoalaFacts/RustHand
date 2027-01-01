@@ -5,6 +5,7 @@ pub mod acp;
 pub mod acp_mcp;
 pub mod agentcli;
 pub mod assets;
+pub mod budget;
 pub mod check;
 pub mod cli;
 pub mod clipboard;

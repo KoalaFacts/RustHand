@@ -7,7 +7,7 @@ use crate::errors::{
     CONNECTION_RETRY_DELAY_S, LOCAL_REFUSED_TRIES, USAGE_LIMIT_CODE,
 };
 use crate::link::local_error;
-use crate::pricing::{self, Pricing};
+use crate::pricing;
 use crate::providers::{list, text, whole, Call, Reply};
 use crate::pyjson::round_to;
 use crate::util::{clip, general, now, py_str, truthy};
@@ -435,8 +435,7 @@ impl Agent {
         let output = count(&usage["output_tokens"]);
         let reasoning = count(&usage["output_tokens_details"]["reasoning_tokens"]);
         let model = py_str(&self.cfg["model"]);
-        let price = Pricing::from_value(&self.cfg["pricing_per_token"]).or_else(|| pricing::lookup(&model));
-        let cost = match price {
+        let cost = match pricing::of(&self.cfg) {
             Some(price) => Some(price.cost(input, cached, written, output)),
             None => usage["cost_usd"].as_f64(),
         };

@@ -44,6 +44,35 @@ Claude Code is stuck, the last time grows, because it reports every 30 seconds w
 
 With `--json` the same comes as an event of the type `progress`, and every event has the `time` it was printed (UTC).
 
+A run that nobody watches can be given limits:
+
+```
+rusthand --max-cost 5 --max-time 2h -p "Fix the failing tests"
+rusthand --max-cost off -p "..."                                  # without the default, for this run
+```
+
+The defaults are `"max_cost": 5` (US dollars) and `"max_time": "2h"` (`90s`, `30m`, `1h30m`) in `config.json` in
+RustHand's data folder (`~/.rusthand`). There is no limit unless you set one. They hold for one `-p` call each, also with
+`-c` and `--resume`; an interactive session has no such limits, nor has an editor's (`rusthand acp`).
+
+- **Time**: when it is up, the program and all it started are stopped, as with Ctrl+C.
+- **Cost** is not a hard cap: it is checked after each model call, so the last one can pass it. It counts at API prices.
+  Claude Code checks it with its own `--max-budget-usd`; for models RustHand calls itself, it checks before the next
+  call. Codex and Antigravity do not report a cost, and some models have no known price: there `--max-cost` is refused,
+  and a default is left out with a line that says so.
+
+The session is kept, and a message on stderr says which limit it was, what is known of the cost, and how to go on:
+
+```
+Stopped after 2h 00m: the time limit of 2h 00m (max time) is reached. Cost: not known.
+The session is kept. To go on with it: rusthand --resume 20261231-190512-a1b2c3 -p "..."
+```
+
+With `--json` the `result` event then has the status `stopped_limit` and a `limit`, such as
+`{"name": "max_time", "value": 7200.0}` (seconds, or dollars for `max_cost`).
+
+Exit codes of `-p`: 0 it ended, 1 it failed, 2 nothing was started, 3 a limit ended it, 130 interrupted.
+
 RustHand never skips a program's approvals. With `-p` nobody can be asked, so what needs approval is denied, and
 RustHand says so. What is allowed is set in the program's own settings.
 

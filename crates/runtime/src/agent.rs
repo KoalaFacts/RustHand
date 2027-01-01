@@ -113,6 +113,8 @@ pub struct Agent {
     pub link: Link,
     /// For other threads: cancelling the turn and sending it messages.
     pub control: Control,
+    /// In dollars, what one run or message may cost; looked at before each model call.
+    pub max_run_cost: Option<f64>,
     /// Message counts of the last requests (Claude's cache points).
     pub request_ends: Vec<usize>,
     pub provider: Box<dyn Provider>,
@@ -165,6 +167,7 @@ impl Agent {
             }),
             link: Link::new(control.clone(), log_dir, trace),
             control,
+            max_run_cost: None,
             request_ends: Vec::new(),
             provider: providers::get(None).expect("the default provider"),
             store: Store::default(),

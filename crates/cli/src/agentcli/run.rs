@@ -3,11 +3,14 @@
 use super::events::{self, Event, Task, Usage};
 use super::progress::{progress, Doing};
 use super::{AgentCli, Kind, Turn};
+use crate::budget::Limit;
 use rusthand_runtime::agent::{Agent, RunError};
+use rusthand_runtime::control::Stop;
 use rusthand_runtime::errors::CallError;
 use rusthand_runtime::link::local_error;
 use rusthand_runtime::proc::{return_code, Tree};
 use rusthand_runtime::pyjson::{dumps, round_to};
+use rusthand_runtime::turn::STOPPED_LIMIT;
 use rusthand_runtime::util::{clip, now, shell_path, text_part, truncate_middle, user_message};
 use serde_json::{json, Value};
 use std::fs::File;
@@ -36,6 +39,8 @@ pub struct Ended {
     pub denied: Vec<String>,
     /// The answer was among what an observer was shown.
     pub shown: bool,
+    /// The limit that ended it: then `ok` is false.
+    pub limit: Option<Limit>,
 }
 
 /// Send `message` to the program, in its own session when this one has been used before. The agent's notes go before it:
@@ -44,7 +49,10 @@ pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> 
     let _lock = agent.lock()?;
     let cfg = agent.cfg.clone();
     agent.load_state()?;
-    agent.control.check()?;
+    // when its time is up already, the program is killed as it starts
+    if agent.control.stopped_by() == Some(Stop::Person) {
+        return Err(CallError::Cancelled.into());
+    }
     let turn = agent.count("turn") + 1;
     agent.meta["turn"] = turn.into();
     agent.link.turn = turn;
@@ -59,7 +67,8 @@ pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> 
 
     let set = |key: &str| cfg[key].as_str().filter(|v| !v.is_empty());
     let resume = agent.meta["cli_session"].as_str().map(String::from);
-    let options = Turn { model: set("model"), effort: set("reasoning_effort"), resume: resume.as_deref() };
+    let (model, effort) = (set("model"), set("reasoning_effort"));
+    let options = Turn { model, effort, resume: resume.as_deref(), max_cost: agent.max_run_cost };
     let mut command = cli.command(program, options);
     let failed = |e| local_error(&format!("{} could not be started", cli.label), e);
     command.current_dir(set("workdir").unwrap_or("."));
@@ -92,6 +101,8 @@ pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> 
         heard: None,
         answered: false,
         background: Vec::new(),
+        exited: false,
+        limit: None,
     };
     let read = show.read(&mut tree, &output);
     let status = match read {
@@ -100,8 +111,13 @@ pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> 
     };
     show.agent.control.set_command(None);
     read?;
-    show.agent.control.check()?;
     let code = return_code(status.map_err(failed)?.expect("no limit"));
+    match show.agent.control.stopped_by() {
+        Some(Stop::Person) => return Err(CallError::Cancelled.into()),
+        // a program that was killed never ends with 0: this one had ended by itself
+        Some(Stop::Time) if !show.exited && code != 0 => show.limit = Some(Limit::Time),
+        _ => {}
+    }
     let errors = drain(&errors);
     Ok(show.finish(code, &errors)?)
 }
@@ -168,6 +184,9 @@ struct Show<'a> {
     answered: bool,
     /// What it runs in the background, as it told last.
     background: Vec<Task>,
+    /// It ended before anyone stopped it, though something it left running may still hold its output.
+    exited: bool,
+    limit: Option<Limit>,
 }
 
 impl Show<'_> {
@@ -184,6 +203,9 @@ impl Show<'_> {
                 Err(RecvTimeoutError::Disconnected) => return Ok(()),
                 Err(RecvTimeoutError::Timeout) => {
                     let over = tree.try_wait().map_err(|e| local_error(self.cli.label, e))?.is_some();
+                    if over && ended.is_none() {
+                        self.exited = !self.agent.control.is_cancelled();
+                    }
                     if over && ended.get_or_insert_with(Instant::now).elapsed() >= AFTER_EXIT {
                         return Ok(());
                     }
@@ -205,7 +227,8 @@ impl Show<'_> {
             () => Doing::Background(self.background.clone()),
         };
         let silent = self.heard.unwrap_or(self.start).elapsed().as_secs_f64();
-        let data = progress(self.cli, &doing, self.start.elapsed().as_secs_f64(), silent);
+        let mut data = progress(self.cli, &doing, self.start.elapsed().as_secs_f64(), silent);
+        data["exited"] = self.exited.into();
         self.agent.link.observe("cli_progress", data);
     }
 
@@ -278,6 +301,7 @@ impl Show<'_> {
                 self.agent.link.journal("cli_notice", json!({ "text": text }))?;
                 self.minor += 1;
             }
+            Event::CostLimit => self.limit = self.agent.max_run_cost.map(|_| Limit::Cost),
             Event::End { ok, reply, error, usage, total } => {
                 self.account(&usage, total);
                 self.end = Some((ok, reply, error));
@@ -407,7 +431,7 @@ impl Show<'_> {
         if let (false, Some((true, Some(reply), ..))) = (shown, &self.end) {
             self.agent.link.journal("assistant", json!({ "text": reply }))?; // told of nowhere else
         }
-        if self.end.is_none() {
+        if self.end.is_none() || self.limit == Some(Limit::Time) {
             self.agent.meta["cost_known"] = false.into();
         }
         let (ended, reply, error) = self.end.take().unwrap_or_default();
@@ -416,10 +440,12 @@ impl Show<'_> {
                 format!("{} gave {} warnings about its own set-up (`log` in the session)", self.cli.label, self.minor);
             self.agent.link.observe("cli_notice", json!({ "message": text }));
         }
-        let ok = ended && code == 0;
-        let summary = match ok {
-            true => reply.unwrap_or(last),
-            false => {
+        let ok = ended && code == 0 && self.limit.is_none();
+        let summary = match self.limit {
+            Some(Limit::Time) => "the time limit was reached".into(),
+            Some(Limit::Cost) => "the cost limit was reached".into(),
+            None if ok => reply.unwrap_or(last),
+            None => {
                 let tail = || Some(errors[errors.len().saturating_sub(8)..].join("\n")).filter(|t| !t.is_empty());
                 let why = error.or(self.warning.take()).or_else(tail);
                 let why = why.unwrap_or_else(|| format!("it ended with exit code {code} and no answer"));
@@ -431,13 +457,15 @@ impl Show<'_> {
             let part = json!({"type": "output_text", "text": summary});
             agent.items.push(json!({"type": "message", "role": "assistant", "content": [part]}));
         }
-        let status = if ok { "replied" } else { "error" };
+        let failed = if self.limit.is_some() { STOPPED_LIMIT } else { "error" };
+        let status = if ok { "replied" } else { failed };
         agent.link.journal("turn_end", json!({"status": status, "summary": if ok { "" } else { &summary }}))?;
-        agent.meta["status"] = if ok { "idle" } else { "error" }.into();
+        agent.meta["status"] = if ok { "idle" } else { failed }.into();
         agent.meta["finish_summary"] = if ok { Value::Null } else { summary.as_str().into() };
         agent.save_transcript(true)?;
         agent.save_meta()?;
-        Ok(Ended { ok, summary, usage: self.used, denied: self.denied.into_iter().map(|d| d.line).collect(), shown })
+        let denied = self.denied.into_iter().map(|d| d.line).collect();
+        Ok(Ended { ok, summary, usage: self.used, denied, shown, limit: self.limit })
     }
 }
 

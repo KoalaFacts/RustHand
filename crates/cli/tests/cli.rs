@@ -8,15 +8,21 @@ use common::providers::{FakeResponses, Output};
 use common::server::Server;
 use common::{call, say};
 use rusthand_app::context::resolve;
+use rusthand_app::session::New;
 use rusthand_app::settings::{Config, Home};
 use rusthand_app::titles::auto_title;
+use rusthand_runtime::agent::{Agent, RunError};
+use rusthand_runtime::control::Stop;
+use rusthand_runtime::errors::CallError;
 use rusthand_runtime::providers::{ANTHROPIC, CHAT};
 use rusthand_runtime::shell::find_bash;
+use rusthand_runtime::turn::STOPPED_LIMIT;
 use rusthand_runtime::util::{read_json, write_json};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 struct Place {
@@ -163,6 +169,85 @@ fn json_events_open_with_the_session_and_close_with_the_result() {
     assert_eq!((&second[0]["id"], &second[0]["resumed"]), (&first[0]["id"], &json!(true)));
     let last = second.last().unwrap();
     assert_eq!((&last["status"], &last["summary"]), (&json!("replied"), &json!("Again.")));
+}
+
+#[test]
+fn a_cost_limit_counts_one_run_of_the_own_loop_and_needs_a_price() {
+    if find_bash().is_none() {
+        return eprintln!("skipped: no bash");
+    }
+    // each call costs $0.00079
+    let command = json!({"command": "echo hello"});
+    let srv = FakeResponses::new([vec![call("bash", 1, command)], vec![say("Gone on.")]]);
+    let p = Place::at(&srv.url);
+    let over = p.run(&["--max-cost", "0.0005", "-p", "go"]);
+    assert_eq!((over.code, over.out.as_str(), srv.bodies().len()), (3, "", 1), "{}", over.err);
+    let why = "the cost limit of $0.0005 (max cost) is reached. Cost: ≈$0.0008 at API prices.";
+    assert!(over.err.contains(why) && over.err.contains("rusthand --resume "), "{}", over.err);
+    let next = p.run(&["-c", "--max-cost", "0.0005", "-p", "go on"]);
+    assert_eq!((next.code, next.out.trim_end()), (0, "Gone on."), "{}", next.err);
+    let unknown = p.run(&["--model", "mystery", "--max-cost", "5", "-p", "go"]);
+    assert!(unknown.code == 2 && unknown.err.contains("no price is known for the model mystery"), "{}", unknown.err);
+    assert_eq!((srv.bodies().len(), p.home.all_sessions().len()), (2, 1));
+}
+
+#[test]
+fn the_time_limit_stops_a_command_of_the_own_loop() {
+    if find_bash().is_none() {
+        return eprintln!("skipped: no bash");
+    }
+    let command = json!({"command": "for i in 1 2 3 4 5 6 7 8 9; do echo x >> alive.txt; sleep 4; done"});
+    let srv = FakeResponses::new([vec![say("On it."), call("bash", 1, command)], vec![say("Gone on.")]]);
+    let p = Place::at(&srv.url);
+    let dir = p.home.create(New { cwd: Some(&p.work), ..New::default() }).unwrap();
+    p.write(dir.join("task.md"), "go");
+    let mut agent = Agent::new(&dir).unwrap();
+    let (control, file) = (agent.control.clone(), p.work.join("alive.txt"));
+    let alive = move || std::fs::read_to_string(&file).unwrap_or_default();
+    let written = alive.clone();
+    // its time is up once the command is at work; the bound is only there for a broken test to end
+    let timer = std::thread::spawn(move || {
+        let start = Instant::now();
+        while written().is_empty() && start.elapsed() < Duration::from_secs(120) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        control.time_out();
+    });
+    assert_eq!(agent.run().unwrap_err(), RunError::Stopped(CallError::Cancelled));
+    assert_eq!(agent.control.stopped_by(), Some(Stop::Time));
+    timer.join().unwrap();
+    let before = alive();
+    assert!(!before.is_empty(), "the command never started");
+    std::thread::sleep(Duration::from_secs(5));
+    assert_eq!(alive(), before, "the command is still there");
+    // what `-p` does then
+    agent.interrupted().unwrap();
+    agent.finish(STOPPED_LIMIT, "the time limit was reached").unwrap();
+    drop(agent);
+    assert_eq!(p.run(&["-c", "-p", "go on"]).out.trim_end(), "Gone on.");
+    assert!(srv.bodies()[1].to_string().contains("interrupted by the time limit before this finished"));
+}
+
+/// The time runs from the start of `rusthand`, so nothing is said here of how far the run got: not even that it asked
+/// the model.
+#[test]
+fn a_time_limit_of_the_own_loop_is_told_and_the_session_goes_on() {
+    if find_bash().is_none() {
+        return eprintln!("skipped: no bash");
+    }
+    let answer = |body: &Value| match users(body).iter().any(|text| text.contains("go on")) {
+        true => vec![say("Gone on.")],
+        false => vec![call("bash", 1, json!({"command": "sleep 60"}))],
+    };
+    let srv = FakeResponses::new([Output::Make(Box::new(answer)), Output::Make(Box::new(answer))]);
+    let p = Place::at(&srv.url);
+    let ran = p.run(&["--max-time", "2s", "-p", "start", "--json"]);
+    let last = ran.events().pop().unwrap();
+    assert_eq!((ran.code, &last["status"]), (3, &json!("stopped_limit")), "{}", ran.err);
+    assert_eq!(last["limit"], json!({"name": "max_time", "value": 2.0}));
+    assert!(ran.err.contains("the time limit of 2s (max time) is reached"), "{}", ran.err);
+    let next = p.run(&["-c", "-p", "go on"]);
+    assert_eq!((next.code, next.out.trim_end()), (0, "Gone on."), "{}", next.err);
 }
 
 #[test]
@@ -412,7 +497,7 @@ fn an_interrupt_ends_the_turn_and_keeps_the_session() {
     use std::time::Duration;
     let slow = Server::start(|_, _, _| std::thread::sleep(Duration::from_secs(20)));
     let p = Place::at(&slow.url);
-    let child = p.command(&["-p", "wait"]).spawn().unwrap();
+    let child = p.command(&["--max-time", "1h", "-p", "wait"]).spawn().unwrap();
     let started = std::time::Instant::now();
     while slow.requests().is_empty() && started.elapsed() < Duration::from_secs(10) {
         std::thread::sleep(Duration::from_millis(20));

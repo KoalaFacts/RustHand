@@ -1,13 +1,15 @@
 //! Agent programs as connections, with scripts in their place: no test starts a real one. What the scripts print has
 //! the form of what Claude Code 2.1, Codex 0.179 and Antigravity 1.6 printed.
 
-use rusthand_app::agentcli::{self, by_id};
+use rusthand_app::agentcli::{self, by_id, Ended};
+use rusthand_app::budget::{Limit, Limits, Max};
 use rusthand_app::control::Controller;
 use rusthand_app::export::{journal, markdown};
 use rusthand_app::headless::{observer, Silence};
 use rusthand_app::session::{info, New};
 use rusthand_app::settings::{Config, Home};
 use rusthand_runtime::agent::{Agent, RunError};
+use rusthand_runtime::control::Stop;
 use rusthand_runtime::errors::CallError;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -17,22 +19,31 @@ use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 /// Prints out-N.jsonl and err-N.txt at its Nth start, after writing down its arguments and its input. Then it works for
-/// four seconds, with beat.jsonl after each or (`quiet`) without a word, and prints end.jsonl.
+/// four seconds, with beat.jsonl after each or (`quiet`) without a word, and prints end.jsonl. alive.cmd is started in
+/// the background.
 #[cfg(windows)]
 const SCRIPT: &str = "@echo off\r\nset n=1\r\nif exist \"%~dp0args-1.txt\" set n=2\r\n\
 >\"%~dp0args-%n%.txt\" echo %*\r\n>\"%~dp0stdin-%n%.txt\" findstr \"^\"\r\n\
 if exist \"%~dp0err-%n%.txt\" type \"%~dp0err-%n%.txt\" 1>&2\r\ntype \"%~dp0out-%n%.jsonl\"\r\n\
 if exist \"%~dp0beat.jsonl\" for /l %%i in (1,1,4) do (ping -n 2 127.0.0.1 >nul& type \"%~dp0beat.jsonl\")\r\n\
 if exist \"%~dp0quiet\" ping -n 5 127.0.0.1 >nul\r\nif exist \"%~dp0end.jsonl\" type \"%~dp0end.jsonl\"\r\n\
+if exist \"%~dp0alive.cmd\" start /b cmd /c \"%~dp0alive.cmd\" >nul\r\n\
 if exist \"%~dp0leave\" start /b ping -n 20 127.0.0.1\r\n\
-if exist \"%~dp0hang\" ping -n 30 127.0.0.1 >nul\r\nif exist \"%~dp0fail\" exit /b 3\r\nexit /b 0\r\n";
+if exist \"%~dp0hang\" ping -n 180 127.0.0.1 >nul\r\nif exist \"%~dp0fail\" exit /b 3\r\nexit /b 0\r\n";
 #[cfg(not(windows))]
 const SCRIPT: &str = "#!/bin/sh\nd=$(dirname \"$0\"); n=1; [ -e \"$d/args-1.txt\" ] && n=2\n\
 echo \"$*\" > \"$d/args-$n.txt\"; cat > \"$d/stdin-$n.txt\"\n\
 [ -e \"$d/err-$n.txt\" ] && cat \"$d/err-$n.txt\" >&2\ncat \"$d/out-$n.jsonl\"\n\
 [ -e \"$d/beat.jsonl\" ] && for i in 1 2 3 4; do sleep 1; cat \"$d/beat.jsonl\"; done\n\
 [ -e \"$d/quiet\" ] && sleep 4\n[ -e \"$d/end.jsonl\" ] && cat \"$d/end.jsonl\"\n\
-[ -e \"$d/leave\" ] && sleep 20 &\n[ -e \"$d/hang\" ] && sleep 30\n[ -e \"$d/fail\" ] && exit 3\nexit 0\n";
+[ -e \"$d/alive.cmd\" ] && sh \"$d/alive.cmd\" >/dev/null &\n[ -e \"$d/leave\" ] && sleep 20 &\n[ -e \"$d/hang\" ] && sleep 180\n[ -e \"$d/fail\" ] && exit 3\nexit 0\n";
+
+/// Writes to alive.txt every second for half a minute.
+#[cfg(windows)]
+const ALIVE: &str = "@for /l %%i in (1,1,30) do @(echo x>>\"%~dp0alive.txt\"& ping -n 2 127.0.0.1 >nul)\r\n";
+#[cfg(not(windows))]
+const ALIVE: &str =
+    "i=0; while [ $i -lt 30 ]; do echo x >> \"$(dirname \"$0\")/alive.txt\"; sleep 1; i=$((i+1)); done\n";
 
 struct Place {
     _dir: TempDir,
@@ -85,6 +96,15 @@ impl Place {
         assert!(ended.ok, "{}", ended.summary);
         let lines = lines.lock().unwrap().clone();
         (lines, ended.summary)
+    }
+
+    /// An agent on a new session with Claude Code.
+    fn agent(&self) -> (PathBuf, Agent) {
+        let set = Config::from_iter([("provider".to_string(), json!("claude-code"))]);
+        let dir = self.home.create(New { cwd: Some(&self.work), overrides: set, ..New::default() }).unwrap();
+        let mut agent = Agent::new(&dir).unwrap();
+        agent.load_config().unwrap();
+        (dir, agent)
     }
 
     fn write(&self, name: &str, text: &str) {
@@ -527,11 +547,212 @@ fn a_cancel_ends_the_program_and_keeps_its_session() {
             std::thread::sleep(Duration::from_millis(20));
         }
         control.cancel();
+        control.time_out(); // too late to be the reason
     });
     let ended = agentcli::run(by_id("claude-code").unwrap(), &p.script("claude"), &mut agent, "go");
     assert_eq!(ended.unwrap_err(), RunError::Stopped(CallError::Cancelled));
-    assert!(start.elapsed() < Duration::from_secs(20)); // the script itself takes 30
+    assert!(start.elapsed() < Duration::from_secs(20)); // the script itself takes 180
     assert_eq!(info(&dir).unwrap().meta["cli_session"], "c-9");
+}
+
+/// `-p` with Claude Code and `more`.
+fn limited(p: &Place, more: &[&str]) -> (i32, String, String) {
+    p.run(&[&["--provider", "claude-code"], more, &["-p", "go"]].concat())
+}
+
+const PLAIN: &str = "-p --output-format stream-json --verbose";
+
+fn arguments(p: &Place, n: usize) -> String {
+    p.read(&format!("args-{n}.txt")).replace('"', "")
+}
+
+/// Nothing writes to alive.txt any more, though something did.
+fn nothing_is_left_of(p: &Place) {
+    let before = p.read("alive.txt");
+    std::thread::sleep(Duration::from_millis(2500));
+    assert!(!before.is_empty() && p.read("alive.txt") == before, "what the program started is still there");
+}
+
+/// Have the script answer in a new session whose time is up once `line` is in the session and alive.txt was written.
+fn time_out_after(p: &Place, line: &'static str) -> (PathBuf, Ended) {
+    let (dir, mut agent) = p.agent();
+    let control = agent.control.clone();
+    let (log, alive) = (dir.join("log").join("cli-001.jsonl"), p.bin.join("alive.txt"));
+    let timer = std::thread::spawn(move || {
+        let has = |path: &Path, text: &str| std::fs::read_to_string(path).is_ok_and(|all| all.contains(text));
+        let start = Instant::now();
+        let mut happened = false;
+        // the bound is only there for a broken test to end
+        while !happened && start.elapsed() < Duration::from_secs(120) {
+            std::thread::sleep(Duration::from_millis(20));
+            happened = has(&log, line) && has(&alive, "x");
+        }
+        control.time_out();
+        happened
+    });
+    let ended = agentcli::run(by_id("claude-code").unwrap(), &p.script("claude"), &mut agent, "go").unwrap();
+    assert!(timer.join().unwrap(), "the script did not get as far as it should: {ended:?}");
+    (dir, ended)
+}
+
+#[test]
+fn the_time_limit_stops_a_silent_program_with_all_it_started_and_the_session_goes_on() {
+    let p = Place::new("claude");
+    p.prints(1, &[claude_begins(), claude_says(json!({"type": "text", "text": "Halfway."}))]);
+    p.prints(2, &[claude_result(json!({"result": "Finished."}))]);
+    p.write("alive.cmd", ALIVE);
+    p.write("hang", "");
+    let (dir, ended) = time_out_after(&p, "Halfway.");
+    // it was killed: a script that comes to its own end exits with 0, which is not told as a limit
+    assert_eq!((ended.ok, ended.limit, ended.usage.cost), (false, Some(Limit::Time), None));
+    assert!(ended.shown, "what it said last was not shown");
+    nothing_is_left_of(&p);
+    assert_eq!(info(&dir).unwrap().meta["status"], "stopped_limit");
+    assert!(markdown(&dir).contains("Halfway."));
+
+    std::fs::remove_file(p.bin.join("hang")).unwrap();
+    std::fs::remove_file(p.bin.join("alive.cmd")).unwrap();
+    let id = dir.file_name().unwrap().to_string_lossy();
+    let (code, out, err) = p.run(&["--resume", &id, "-p", "go on"]);
+    assert_eq!((code, out.as_str()), (0, "Finished.\n"), "{err}");
+    assert!(arguments(&p, 2).contains("--resume=c-1"));
+}
+
+#[test]
+fn the_time_limit_holds_while_a_program_waits_for_its_background_tasks() {
+    let p = Place::new("claude");
+    let tasks = json!({"type": "system", "subtype": "background_tasks_changed", "tasks": [{"description": "Suites"}]});
+    p.prints(1, &[claude_begins(), tasks, claude_result(json!({"result": "Started."}))]);
+    p.write("alive.cmd", ALIVE);
+    p.write("hang", "");
+    let (_, ended) = time_out_after(&p, "Started.");
+    assert_eq!((ended.ok, ended.limit, ended.usage.cost), (false, Some(Limit::Time), Some(0.25)));
+    let limits = Limits::new((None, Some(Max::At(Duration::from_secs(12)))), &Config::new(), &Config::new()).unwrap();
+    let why = limits.reached(Limit::Time, ended.usage.cost, "some-session");
+    assert!(why.contains("Cost: ≈$0.25 at API prices, and what the unfinished part cost, which is not known"), "{why}");
+    nothing_is_left_of(&p);
+}
+
+/// The time runs from the start of `rusthand`, so nothing is said here of how far the script got.
+#[test]
+fn a_time_limit_of_the_command_line_or_the_settings_ends_the_run_with_its_own_exit_code() {
+    let p = Place::new("claude");
+    for n in [1, 2] {
+        p.prints(n, &[claude_begins()]);
+    }
+    p.write("hang", "");
+    let (code, out, err) = limited(&p, &["--max-time", "1s"]);
+    assert_eq!((code, out.as_str()), (3, ""), "{err}");
+    let id = p.session().file_name().unwrap().to_string_lossy().into_owned();
+    let go_on = format!("rusthand --resume {id} -p");
+    for part in ["the time limit of 1s (max time) is reached. Cost: not known.", &go_on] {
+        assert!(err.contains(part), "{part} is not in {err}");
+    }
+    assert_eq!(info(&p.session()).unwrap().meta["status"], "stopped_limit");
+
+    p.home.save_setting("max_time", "2s".into()).unwrap();
+    let last = told(&p, &["--provider", "claude-code", "-p", "go"]);
+    let limit = json!({"name": "max_time", "value": 2.0});
+    assert_eq!((&last["type"], &last["status"], &last["limit"]), (&json!("result"), &json!("stopped_limit"), &limit));
+    let why = last["summary"].as_str().unwrap();
+    assert!(why.contains("the time limit of 2s (max time) is reached. Cost: not known."), "{why}");
+}
+
+#[test]
+fn a_program_is_not_told_of_its_time_limit() {
+    let p = Place::new("claude");
+    p.prints(1, &[claude_result(json!({"result": "Done."}))]);
+    let (code, out, err) = limited(&p, &["--max-time", "1h"]);
+    assert_eq!((code, out.as_str(), arguments(&p, 1).as_str()), (0, "Done.\n", PLAIN), "{err}");
+}
+
+#[test]
+fn a_program_that_ended_before_its_time_was_up_has_ended_normally() {
+    let p = Place::new("claude");
+    p.prints(1, &[claude_begins(), claude_result(json!({"result": "Just in time."}))]);
+    p.write("leave", ""); // holds the output, so that the run goes on for two seconds more
+    let (_, mut agent) = p.agent();
+    let control = agent.control.clone();
+    agent.link.observer = Some(Box::new(move |kind, data| {
+        if kind == "cli_progress" && data["exited"] == true {
+            control.time_out();
+        }
+    }));
+    let ended = agentcli::run(by_id("claude-code").unwrap(), &p.script("claude"), &mut agent, "go").unwrap();
+    assert_eq!(agent.control.stopped_by(), Some(Stop::Time), "its time was not up while the run went on");
+    assert_eq!((ended.ok, ended.limit, ended.summary.as_str()), (true, None, "Just in time."));
+}
+
+#[test]
+fn the_cost_limit_is_claude_codes_own_and_its_end_is_told() {
+    let over = json!({"subtype": "error_max_budget_usd", "is_error": true, "total_cost_usd": 0.0159887,
+        "terminal_reason": "budget_exhausted", "errors": ["Reached maximum budget ($0.001)"]});
+    let p = Place::new("claude");
+    p.prints(
+        1,
+        &[claude_begins(), claude_says(json!({"type": "text", "text": "So far."})), claude_result(over.clone())],
+    );
+    p.prints(2, &[claude_result(over)]);
+    p.write("fail", "");
+    let (code, out, err) = limited(&p, &["--max-cost", "0.001"]);
+    assert_eq!((code, out.as_str()), (3, ""), "{err}");
+    assert_eq!(arguments(&p, 1), format!("--max-budget-usd=0.001 {PLAIN}"));
+    for part in [
+        "So far.\n",
+        "the cost limit of $0.001 (max cost) is reached. Cost: ≈$0.0160 at API prices.",
+        "checked after each model call, so the last one can pass it",
+        "rusthand --resume ",
+    ] {
+        assert!(err.contains(part), "{part} is not in {err}");
+    }
+    // the session goes on, now with the limit of the settings
+    p.home.save_setting("max_cost", 2.into()).unwrap();
+    let last = told(&p, &["-c", "-p", "more"]);
+    assert!(arguments(&p, 2).contains("--resume=c-1 --max-budget-usd=2 -p"));
+    let limit = json!({"name": "max_cost", "value": 2.0});
+    assert_eq!((&last["status"], &last["limit"]), (&json!("stopped_limit"), &limit));
+}
+
+#[test]
+fn without_a_limit_a_program_gets_the_arguments_it_always_got() {
+    let p = Place::new("claude");
+    p.prints(1, &[claude_result(json!({"result": "Done."}))]);
+    p.prints(2, &[claude_result(json!({"result": "Done."}))]);
+    assert_eq!(limited(&p, &[]).0, 0);
+    assert_eq!(arguments(&p, 1), PLAIN);
+    // a default is switched off for one run
+    p.home.save_setting("max_cost", 5.into()).unwrap();
+    p.home.save_setting("max_time", "1s".into()).unwrap();
+    p.write("quiet", "");
+    let (code, _, err) = limited(&p, &["--max-cost", "off", "--max-time", "off"]);
+    assert_eq!((code, arguments(&p, 2).as_str()), (0, PLAIN), "{err}");
+}
+
+#[test]
+fn a_limit_that_cannot_hold_or_makes_no_sense_is_refused() {
+    let p = Place::new("codex");
+    p.prints(1, &[json!({"type": "turn.completed", "usage": {}})]);
+    let refused = |args: &[&str], why: &str| {
+        let (code, _, err) = p.run(&[args, &["--provider", "codex", "-p", "go"]].concat());
+        assert!(code == 2 && err.contains(why), "{args:?}: {err}");
+        assert!(!p.bin.join("args-1.txt").exists() && p.home.all_sessions().is_empty());
+    };
+    refused(&["--max-cost", "5"], "Codex does not report what a run costs");
+    for wrong in ["0", "-1", "nan", "inf", "much"] {
+        refused(&["--max-cost", wrong], &format!("'{wrong}' is not an amount above zero"));
+        refused(&["--max-time", wrong], &format!("'{wrong}' is not a time"));
+    }
+    let (code, _, err) = p.run(&["--max-time", "5m"]);
+    assert!(code == 2 && err.contains("are for one run with -p"), "{err}");
+    for (key, wrong) in [("max_cost", "-1"), ("max_time", "\"0s\"")] {
+        std::fs::write(p.home.settings_path(), format!("{{\"{key}\": {wrong}}}")).unwrap();
+        refused(&[], &format!("config.json: {key}: "));
+    }
+    std::fs::write(p.home.settings_path(), "{\"max_cost\": 5}").unwrap();
+    let (code, _, err) = p.run(&["--provider", "codex", "-p", "go"]);
+    assert_eq!((code, arguments(&p, 1).as_str()), (0, "exec --json -"), "{err}");
+    let told = "The default cost limit of $5 (max_cost) is not applied: Codex does not report what a run costs.\n";
+    assert_eq!(err.matches(told).count(), 1, "{err}");
 }
 
 #[test]

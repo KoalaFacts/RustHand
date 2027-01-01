@@ -4,6 +4,7 @@ use crate::agent::{Agent, RunError};
 use crate::brand;
 use crate::call::{context_full, refused_in, Request};
 use crate::compaction::{self, Context, PREFIX, SUFFIX, SYSTEM};
+use crate::control::Stop;
 use crate::errors::{image_input_error, pattern, unpaired, CallError, ModelError, USAGE_LIMIT_CODE};
 use crate::link::local_error;
 use crate::progress::Reminder;
@@ -14,6 +15,9 @@ use crate::util::{clip, commas, general, text_part, truthy, uuid4_hex, write_jso
 use serde_json::{json, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
+
+/// The status of a run that a limit set for this run ended.
+pub const STOPPED_LIMIT: &str = "stopped_limit";
 
 /// (status, summary or reply text)
 pub type Ending = (String, String);
@@ -83,19 +87,22 @@ impl Agent {
         let ended = matches!(status.as_str(), "replied" | "done");
         self.meta["status"] = if ended { "idle" } else { &status }.into();
         self.meta["finish_summary"] = if ended { Value::Null } else { summary.as_str().into() };
-        if status == "error" {
+        if matches!(status.as_str(), "error" | STOPPED_LIMIT) {
             self.link.journal("turn_end", json!({"status": status, "summary": summary}))?;
         }
         self.save_meta()?;
         Ok((status, summary))
     }
 
-    /// The person stopped the turn. Close tool calls left without a result so the transcript stays valid.
+    /// The person, or the time limit, stopped the turn. Close tool calls left without a result so the transcript stays
+    /// valid.
     pub fn interrupted(&mut self) -> Result<(), CallError> {
+        let by = if self.control.stopped_by() == Some(Stop::Time) { "the time limit" } else { "the user" };
         for id in self.provider.open_calls(&self.items) {
-            self.items.push(self.provider.tool_result(&id, "[interrupted by the user before this finished]"));
+            let result = format!("[interrupted by {by} before this finished]");
+            self.items.push(self.provider.tool_result(&id, &result));
         }
-        self.notes.push("[harness] the user interrupted your previous turn.".into());
+        self.notes.push(format!("[harness] {by} interrupted your previous turn."));
         self.link.journal("interrupt", json!({}))?;
         self.meta["status"] = "idle".into();
         self.control.reset();
@@ -103,8 +110,12 @@ impl Agent {
         self.save_meta()
     }
 
-    /// Whether the cost so far has reached the limit, and how the turn then ends.
-    fn over_budget(&self) -> Result<Option<Ending>, CallError> {
+    /// Whether the cost so far has reached a limit, the session's or that of this run, which began at a cost of
+    /// `start_cost`, and how the turn then ends.
+    fn over_budget(&self, start_cost: f64) -> Result<Option<Ending>, CallError> {
+        if self.max_run_cost.is_some_and(|max| self.amount("cost_usd") - start_cost >= max) {
+            return Ok(Some(ending(STOPPED_LIMIT, "the cost limit was reached")));
+        }
         let limit = self.limit("max_cost_usd")?;
         let shown = &self.cfg["max_cost_usd"];
         Ok(limit
@@ -117,7 +128,7 @@ impl Agent {
     /// condition is reached.
     pub fn run_turn(&mut self, interactive: bool) -> Result<Ending, CallError> {
         // Keep session-wide turn numbers while giving each run its own loop budget.
-        let start_turn = self.count("turn");
+        let (start_turn, start_cost) = (self.count("turn"), self.amount("cost_usd"));
         let mut empty_replies = 0;
         let mut progress = (self.cfg["progress_updates"] == true).then(Reminder::default);
         let mut overflow_compacted = false;
@@ -125,7 +136,7 @@ impl Agent {
             if self.limit("max_turns")?.is_some_and(|max| (self.count("turn") - start_turn) as f64 >= max) {
                 return Ok(ending("stopped_max_turns", format!("max_turns={} reached", self.cfg["max_turns"])));
             }
-            if let Some(end) = self.over_budget()? {
+            if let Some(end) = self.over_budget(start_cost)? {
                 return Ok(end);
             }
             self.control.check()?;
@@ -140,7 +151,7 @@ impl Agent {
             if !overflow_compacted {
                 self.compact_context(false)?;
             }
-            if let Some(end) = self.over_budget()? {
+            if let Some(end) = self.over_budget(start_cost)? {
                 return Ok(end);
             }
             if let Some(reminder) = &mut progress {

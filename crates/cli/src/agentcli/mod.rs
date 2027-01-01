@@ -82,6 +82,8 @@ struct Turn<'a> {
     effort: Option<&'a str>,
     /// The program's own session to go on with.
     resume: Option<&'a str>,
+    /// In dollars, for a program that has an option for it.
+    max_cost: Option<f64>,
 }
 
 impl AgentCli {
@@ -132,6 +134,7 @@ impl AgentCli {
                 with("--model", turn.model);
                 with("--effort", turn.effort);
                 with("--resume", turn.resume);
+                with("--max-budget-usd", turn.max_cost.map(|c| c.to_string()).as_deref());
                 command.args(["-p", "--output-format", "stream-json", "--verbose"]);
             }
             Kind::Codex => {
@@ -179,9 +182,11 @@ mod tests {
 
     #[test]
     fn each_program_is_started_with_its_own_options() {
-        let turn = Turn { model: Some("m"), effort: Some("low"), resume: Some("s-1") };
+        let turn = Turn { model: Some("m"), effort: Some("low"), resume: Some("s-1"), max_cost: None };
         let [claude, codex, agy] = &CLIS;
         assert_eq!(args(claude, turn), "--model=m --effort=low --resume=s-1 -p --output-format stream-json --verbose");
+        let limited = Turn { max_cost: Some(0.5), ..Turn::default() };
+        assert_eq!(args(claude, limited), "--max-budget-usd=0.5 -p --output-format stream-json --verbose");
         assert_eq!(args(codex, Turn::default()), "exec --json -");
         assert_eq!(args(codex, turn), "exec resume --json --model=m --config=model_reasoning_effort=low s-1 -");
         assert_eq!(
@@ -194,7 +199,7 @@ mod tests {
 
     #[test]
     fn nothing_skips_approvals_or_the_sandbox() {
-        let turn = Turn { model: Some("m"), effort: Some("low"), resume: Some("s") };
+        let turn = Turn { model: Some("m"), effort: Some("low"), resume: Some("s"), max_cost: Some(5.0) };
         for cli in &CLIS {
             for turn in [turn, Turn::default()] {
                 let args = args(cli, turn);

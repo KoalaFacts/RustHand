@@ -1,7 +1,7 @@
 //! USD per token: the prices the model sees in its status line. Unknown models show no cost rather than a wrong one.
 
 use crate::brand;
-use crate::util::read_json;
+use crate::util::{py_str, read_json};
 use serde_json::Value;
 
 /// A request with more input tokens than this is billed entirely at its "long" rates, unless the model says otherwise.
@@ -138,6 +138,11 @@ impl Pricing {
 /// A JSON number, or a string holding one (Python's `float(v)`).
 fn number(v: &Value) -> Option<f64> {
     v.as_f64().or_else(|| v.as_str()?.trim().parse().ok())
+}
+
+/// The price a session's configuration gives its model, or that of the model.
+pub fn of(cfg: &Value) -> Option<Pricing> {
+    Pricing::from_value(&cfg["pricing_per_token"]).or_else(|| lookup(&py_str(&cfg["model"])))
 }
 
 /// The price of `model`: the built-in table (a gateway prefix is ignored), then models.json.
