@@ -8,11 +8,10 @@ mod driver;
 use common::providers::{FakeResponses, Output};
 use common::server::Server;
 use common::{call, say};
-use driver::{place, Place};
+use driver::{place, Held, Place};
 use rusthand_app::ui::keys::Input;
 use rusthand_app::ui::repl::Start;
 use rusthand_runtime::shell::find_bash;
-use rusthand_runtime::util::shell_path;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
@@ -346,20 +345,7 @@ fn escape_ends_the_wait_for_the_files_and_nothing_is_undone() {
     let p = place(&srv.url);
     let mut d = p.start();
     d.turn("make a");
-    // git cannot record slow.txt while `closed` is there; it goes with the folder when the test fails. The file is new:
-    // for one it has recorded before, git may not run the filter
-    let (closed, held) = (p.home.0.join("closed"), p.home.0.join("held"));
-    std::fs::write(&closed, "").unwrap();
-    let store = std::fs::read_dir(p.home.0.join("snapshots")).unwrap().next().unwrap().unwrap().path();
-    let (gate, mark) = (shell_path(&closed), shell_path(&held));
-    let filter = format!(": > '{mark}'; while test -e '{gate}'; do sleep 0.1; done; cat");
-    let mut git = std::process::Command::new("git");
-    git.arg(format!("--git-dir={}", store.display())).args(["config", "filter.slow.clean", &filter]);
-    assert!(git.status().unwrap().success());
-    let attributes = store.join("info").join("attributes");
-    let known = std::fs::read_to_string(&attributes).unwrap();
-    std::fs::write(&attributes, format!("{known}slow.txt filter=slow\n")).unwrap();
-    std::fs::write(p.work.join("slow.txt"), "slow").unwrap();
+    let Held { closed, held } = p.hold_git();
 
     d.send("make b\r");
     d.sees("esc to interrupt");
@@ -387,6 +373,32 @@ fn escape_ends_the_wait_for_the_files_and_nothing_is_undone() {
     d.sees("Undone: 1 file restored.");
     assert!(!p.work.join("a.txt").exists());
     assert_eq!(std::fs::read_to_string(p.work.join("slow.txt")).unwrap(), "slow"); // it came after that turn
+    d.quit();
+}
+
+#[test]
+fn a_command_that_waits_for_the_files_is_not_shown_as_running() {
+    if find_bash().is_none() {
+        return eprintln!("skipped: no bash");
+    }
+    let run = |k, command: &str| vec![call("bash", k, json!({ "command": command }))];
+    let (one, two) = (run(1, "echo one > a.txt"), run(2, "echo two > b.txt"));
+    let srv = FakeResponses::new([one, vec![say("made a")], two, vec![say("made b")]]);
+    let p = place(&srv.url);
+    let mut d = p.start();
+    d.turn("make a");
+    let Held { closed, held } = p.hold_git();
+    d.send("make b\r");
+    let frame = d.sees("Recording the files…");
+    assert!(frame.contains("esc to interrupt"), "{frame}");
+    assert!(!frame.contains("Running") && !frame.contains("echo two"), "{frame}");
+    d.until("git to be held", |_| held.exists());
+    assert!(!p.work.join("b.txt").exists());
+
+    std::fs::remove_file(&closed).unwrap();
+    let frame = d.until("the turn to end", |frame| frame.matches("Worked for").count() == 2);
+    assert!(frame.matches("Ran 1 shell command").count() == 2 && !frame.contains("Recording"), "{frame}");
+    assert!(p.work.join("b.txt").is_file());
     d.quit();
 }
 

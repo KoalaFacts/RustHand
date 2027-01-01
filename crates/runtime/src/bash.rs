@@ -24,12 +24,22 @@ impl Agent {
         self.out_dir.join(format!("t{:03}_c{k}.txt", self.count("turn")))
     }
 
+    /// Wait for the snapshot of the files: nothing runs before there is one it could be undone to. A display is told
+    /// when there is something to wait for, and when that is over.
+    pub fn wait_for_files(&mut self) -> Result<(), CallError> {
+        let Some(taken) = self.tools_gate.clone().filter(|taken| !taken()) else { return Ok(()) };
+        self.link.observe("recording", json!({"on": true}));
+        let mut waited = Ok(());
+        while waited.is_ok() && !taken() {
+            waited = self.control.sleep(0.05);
+        }
+        self.link.observe("recording", json!({"on": false}));
+        waited
+    }
+
     /// Run a command. `Ok` is what the model sees; `Err` ends the turn (it was cancelled), except for a problem with
     /// this machine, which the loop tells the model.
     pub(crate) fn tool_bash(&mut self, args: &Value, k: usize) -> Result<String, CallError> {
-        while self.tools_gate.as_ref().is_some_and(|taken| !taken()) {
-            self.control.sleep(0.05)?; // no command before the snapshot it could be undone to
-        }
         let line = if truthy(&args["command"]) { py_str(&args["command"]) } else { String::new() };
         let setting = Some(&self.cfg["bash_timeout_s"]).filter(|v| truthy(v));
         let timeout = match Some(&args["timeout_s"]).filter(|v| !v.is_null()).or(setting) {

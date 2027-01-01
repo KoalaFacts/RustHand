@@ -8,6 +8,7 @@ use rusthand_app::ui::keys::{Input, Parser};
 use rusthand_app::ui::repl::{Msg, Repl, Start};
 use rusthand_app::ui::screen::Screen;
 use rusthand_app::ui::text::{plain_lines, width, Line};
+use rusthand_runtime::util::shell_path;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
@@ -86,6 +87,12 @@ pub fn place(url: &str) -> Place {
     Place { home, work, _dir: dir }
 }
 
+/// Git is kept from recording the files while `closed` is there; `held` is there once it waits.
+pub struct Held {
+    pub closed: PathBuf,
+    pub held: PathBuf,
+}
+
 pub struct Driver {
     pub shown: Arc<Mutex<Shown>>,
     sender: Sender<Msg>,
@@ -105,6 +112,25 @@ impl Place {
             Repl::new(&home, &work, Box::new(Fake(screen)), own, messages).run(start()).unwrap()
         });
         Driver { shown, sender, thread: Some(thread) }
+    }
+
+    /// From here on git cannot record the files, until `closed` is removed; it goes with the folder when the test fails.
+    /// There has to have been a turn. What holds git is slow.txt, which is new: for a file it has recorded before, git
+    /// may not run the filter.
+    pub fn hold_git(&self) -> Held {
+        let (closed, held) = (self.home.0.join("closed"), self.home.0.join("held"));
+        std::fs::write(&closed, "").unwrap();
+        let store = std::fs::read_dir(self.home.0.join("snapshots")).unwrap().next().unwrap().unwrap().path();
+        let (gate, mark) = (shell_path(&closed), shell_path(&held));
+        let filter = format!(": > '{mark}'; while test -e '{gate}'; do sleep 0.1; done; cat");
+        let mut git = std::process::Command::new("git");
+        git.arg(format!("--git-dir={}", store.display())).args(["config", "filter.slow.clean", &filter]);
+        assert!(git.status().unwrap().success());
+        let attributes = store.join("info").join("attributes");
+        let known = std::fs::read_to_string(&attributes).unwrap();
+        std::fs::write(&attributes, format!("{known}slow.txt filter=slow\n")).unwrap();
+        std::fs::write(self.work.join("slow.txt"), "slow").unwrap();
+        Held { closed, held }
     }
 
     pub fn session(&self) -> PathBuf {
