@@ -506,7 +506,8 @@ fn a_failing_service_is_reported_once_the_retry_budget_is_spent() {
     assert_eq!(srv.requests().len(), 3);
     assert!(summary.starts_with("127.0.0.1 is failing (HTTP 502), still after retrying for"), "{summary}");
     assert!(summary.ends_with(": 502 Bad Gateway."));
-    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    // The system never hands out port 1, so the server of a test that runs beside this one cannot be there.
+    let closed = "127.0.0.1:1";
     let s = Session::new(&format!("http://{closed}/v1"), json!({}));
     assert_eq!(s.agent().run(), Ok(1));
     let summary = s.meta()["finish_summary"].as_str().unwrap().to_string();

@@ -43,7 +43,8 @@ fn every_status_is_an_answer() {
 #[test]
 fn trouble_on_the_way_is_sorted() {
     let kind = |r: Result<Vec<u8>, NetError>| r.unwrap_err().kind;
-    let closed = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    // The system never hands out port 1, so the server of a test that runs beside this one cannot be there.
+    let closed = "127.0.0.1:1";
     let url = format!("http://{closed}/");
     let refused = post(&url, &json!({})).err().unwrap();
     assert!(refused.refused_here(&url), "{refused:?}");
