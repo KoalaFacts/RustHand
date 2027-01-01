@@ -650,7 +650,9 @@ impl Repl {
     /// What the files changed since the last message, or since the first one this session still has a checkpoint for.
     fn diff(&mut self, argument: &str) -> Result<()> {
         let Some(snaps) = self.snaps.clone() else { return Ok(()) };
-        self.settle_checkpoint();
+        if !self.settle_checkpoint() {
+            return Ok(());
+        }
         if let Some(why) = snaps.disabled() {
             self.say(&why.replace("undo is off", "there are no file checkpoints"), Ink::Warn);
             return Ok(());
@@ -690,7 +692,9 @@ impl Repl {
     /// This conversation, up to now, copied into a new session that goes on from here. The files are not copied: both
     /// sessions work on the folder.
     fn fork(&mut self) -> Result<()> {
-        self.settle_checkpoint();
+        if !self.settle_checkpoint() {
+            return Ok(());
+        }
         let items = self.agent()?.items.clone();
         if items.is_empty() {
             self.say("Nothing to fork yet: send a message first.", Ink::Dim);
