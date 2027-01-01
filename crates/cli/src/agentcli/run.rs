@@ -44,7 +44,8 @@ pub struct Ended {
 }
 
 /// Send `message` to the program, in its own session when this one has been used before. The agent's notes go before it:
-/// the program sees nothing else of what happened here since.
+/// the program sees nothing else of what happened here since. It is started once the agent's `tools_gate` is open, which
+/// is then taken away: a gate that is still there after a cancel says that the program was never started.
 pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> Result<Ended, RunError> {
     let _lock = agent.lock()?;
     let cfg = agent.cfg.clone();
@@ -64,6 +65,11 @@ pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> 
     agent.link.journal("user", json!({"text": message, "images": 0}))?;
     agent.save_transcript(true)?;
     agent.save_meta()?;
+    // its tools run without asking here first: the files are recorded before it starts
+    while agent.tools_gate.as_ref().is_some_and(|taken| !taken()) {
+        agent.control.sleep(0.05)?;
+    }
+    agent.tools_gate = None;
 
     let set = |key: &str| cfg[key].as_str().filter(|v| !v.is_empty());
     let resume = agent.meta["cli_session"].as_str().map(String::from);
