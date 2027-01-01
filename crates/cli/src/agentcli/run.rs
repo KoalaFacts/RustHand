@@ -11,8 +11,9 @@ use rusthand_runtime::link::local_error;
 use rusthand_runtime::proc::{return_code, Tree};
 use rusthand_runtime::pyjson::{dumps, round_to};
 use rusthand_runtime::turn::STOPPED_LIMIT;
-use rusthand_runtime::util::{clip, now, shell_path, text_part, truncate_middle, user_message};
+use rusthand_runtime::util::{clip, now, sha, shell_path, text_part, truncate_middle, user_message};
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -102,7 +103,7 @@ pub fn run(cli: &AgentCli, program: &Path, agent: &mut Agent, message: &str) -> 
         used: Usage::default(),
         denied: Vec::new(),
         warning: None,
-        minor: 0,
+        minor: Vec::new(),
         start: Instant::now(),
         heard: None,
         answered: false,
@@ -182,7 +183,8 @@ struct Show<'a> {
     used: Usage,
     denied: Vec<Denial>,
     warning: Option<String>,
-    minor: usize,
+    /// The warnings about its own set-up.
+    minor: Vec<String>,
     start: Instant,
     /// When the program last printed a line, of whatever kind.
     heard: Option<Instant>,
@@ -269,6 +271,7 @@ impl Show<'_> {
                 let plain = id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
                 if plain && !id.starts_with('-') && self.agent.meta["cli_session"] != id.as_str() {
                     self.agent.meta["cli_session"] = id.into();
+                    self.agent.meta["cli_warnings"] = Value::Null; // said again in a new one
                     self.agent.save_meta()?; // now: a cancelled turn can be gone on from
                 }
             }
@@ -305,7 +308,7 @@ impl Show<'_> {
             }
             Event::Minor(text) => {
                 self.agent.link.journal("cli_notice", json!({ "text": text }))?;
-                self.minor += 1;
+                self.minor.push(text);
             }
             Event::CostLimit => self.limit = self.agent.max_run_cost.map(|_| Limit::Cost),
             Event::End { ok, reply, error, usage, total } => {
@@ -447,10 +450,18 @@ impl Show<'_> {
             self.agent.meta["cost_known"] = false.into();
         }
         let (ended, reply, error) = self.end.take().unwrap_or_default();
-        if self.minor > 0 {
-            let text =
-                format!("{} gave {} warnings about its own set-up (`log` in the session)", self.cli.label, self.minor);
-            self.agent.link.observe("cli_notice", json!({ "message": text }));
+        if !self.minor.is_empty() {
+            // most of them come in every turn: it is said again only when one is new in this session
+            let known = self.agent.meta["cli_warnings"].as_array().cloned().unwrap_or_default();
+            let mut all: BTreeSet<String> = known.iter().filter_map(|h| h.as_str().map(String::from)).collect();
+            let before = all.len();
+            all.extend(self.minor.iter().map(|text| sha(text.as_bytes())[..12].to_string()));
+            if all.len() > before {
+                let (label, n) = (self.cli.label, self.minor.len());
+                let text = format!("{label} gave {n} warnings about its own set-up (`log` in the session)");
+                self.agent.link.observe("cli_notice", json!({ "message": text }));
+                self.agent.meta["cli_warnings"] = json!(all);
+            }
         }
         let ok = ended && code == 0 && self.limit.is_none();
         let summary = match self.limit {

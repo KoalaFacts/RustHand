@@ -247,6 +247,44 @@ fn codex_is_told_its_thread_and_counts_from_its_start() {
     assert!(p.read("args-2.txt").starts_with("exec resume --json ") && p.read("args-2.txt").ends_with(" 01a2-b -"));
 }
 
+#[test]
+fn warnings_of_codex_about_its_set_up_are_said_once_until_they_are_others() {
+    let p = Place::new("codex");
+    let turn = |n: usize, thread: &str, warnings: &[&str]| {
+        let mut lines = vec![json!({"type": "thread.started", "thread_id": thread})];
+        lines.extend(warnings.iter().map(|text| {
+            json!({"type": "item.completed",
+                "item": {"id": "i0", "type": "error", "message": text, "severity": "warning"}})
+        }));
+        lines.push(json!({"type": "item.completed", "item": {"id": "i1", "type": "agent_message", "text": "Yes."}}));
+        lines.push(json!({"type": "turn.completed", "usage": {"input_tokens": 1, "output_tokens": 1}}));
+        p.prints(n, &lines);
+    };
+    let said = |args: &[&str]| {
+        let (code, _, err) = p.run(args);
+        assert_eq!(code, 0, "{err}");
+        err.lines().find(|line| line.contains("about its own set-up")).map(String::from)
+    };
+    turn(1, "a-1", &["odd", "old"]);
+    assert!(said(&["--provider", "codex", "-p", "go"]).is_some_and(|line| line.contains("gave 2 warnings")));
+    for (thread, warnings, again) in [
+        ("a-1", &["old", "odd"][..], false),
+        ("a-1", &[], false),
+        ("a-1", &["odd"], false),
+        ("a-1", &["odd", "old"], false), // a turn with fewer or none forgets nothing
+        ("a-1", &["odd", "new"], true),  // as many, but one is new
+        ("a-1", &["old", "new"], false), // never together before, but both were said
+        ("b-2", &["odd", "new"], true),  // it started anew
+    ] {
+        turn(2, thread, warnings);
+        let line = said(&["-c", "-p", "more"]);
+        assert_eq!(line.is_some(), again, "{thread} {warnings:?}");
+        assert!(line.is_none_or(|line| line.contains(&format!("gave {} warnings", warnings.len()))));
+    }
+    let log = std::fs::read_to_string(p.session().join("log").join("journal.jsonl")).unwrap();
+    assert_eq!(log.matches("cli_notice").count(), 13, "all of them are in the log: {log}");
+}
+
 /// The last line of a run with `--json`.
 fn told(p: &Place, args: &[&str]) -> Value {
     let (_, out, err) = p.run(&[args, &["--json"]].concat());
